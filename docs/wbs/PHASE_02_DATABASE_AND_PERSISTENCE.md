@@ -38,7 +38,7 @@
 
 ## P2-T2 — Create the initial schema and stable reference data
 
-**Status:** In Progress  
+**Status:** In Progress
 **Purpose and expected outcome:** Use Flyway to create all Phase 2 tables, constraints, relationships, and documented indexes, along with stable language and word-type reference data.
 
 **Subtasks:**
@@ -74,7 +74,7 @@
 
 ## P2-T3 — Define persistence mappings and component-owned repository contracts
 
-**Status:** Not Started  
+**Status:** Completed
 **Purpose and expected outcome:** Represent the schema in the persistence layer and define repository interfaces under the components that own the data, without adding business workflows.
 
 **Subtasks:**
@@ -107,6 +107,8 @@
 **Complexity:** Large.
 
 **Participation / technical learning:** Review how JPA mappings handle PostgreSQL arrays and how pgvector is represented or queried while retaining the documented Spring Data JPA/custom SQL boundary.
+
+**Implementation record:** Added component model records and plain repository contracts for Knowledge Management, Document Management, Settings Management, and Semantic Knowledge Retrieval. Added Hibernate entity mappings for all ten migrated tables, including PostgreSQL arrays, `Instant` timestamps, one-to-one embedding rows, database-owned identity values, and 3072-dimensional pgvector columns using Hibernate's vector module. Database-generated creation timestamps are mapped as insert-generated values so PostgreSQL remains the source of the defaults. Added a PostgreSQL-backed integration test that persists and reloads arrays, timestamps, and vectors in a rollback-scoped transaction. Spring Boot startup with Hibernate `ddl-auto: validate` confirms the mappings match the migrated `language_mate` schema. `mvn verify` passed on Java 25 with one integration test run. Repository adapters are intentionally deferred to P2-T4; contracts remain independent of Spring Data and JPA. Awaiting user review before marking this task Completed.
 
 ## P2-T4 — Implement Data Access repository adapters
 

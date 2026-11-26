@@ -1,6 +1,3 @@
--- Before the first Flyway run on each database, a PostgreSQL administrator must enable pgvector:
--- CREATE EXTENSION IF NOT EXISTS vector;
--- The application database role is not a superuser, so this migration statement expects the extension to exist.
 CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE TABLE language (
