@@ -79,7 +79,7 @@ Tasks:
 Suggested package structure:
 
 ```text
-com.languagemate
+com.fkhr.languagemate
 ├── mcp
 ├── agent
 ├── application

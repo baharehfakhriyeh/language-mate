@@ -1,0 +1,12 @@
+target/
+*.log
+logs/
+application-local.yml
+application-local.yaml
+.env
+.env.*
+!.env.example
+credentials/
+.languagemate/
+.idea/
+/language-mate.iml
