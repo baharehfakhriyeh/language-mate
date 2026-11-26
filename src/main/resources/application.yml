@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: language-mate
+  main:
+    banner-mode: off
+  profiles:
+    default: local
+  ai:
+    mcp:
+      server:
+        stdio: true
+
+logging:
+  console:
+    enabled: false
+  file:
+    name: ${user.home}/.languagemate/logs/language-mate.log
+  level:
+    root: INFO
