@@ -759,7 +759,7 @@ The implementation uses one Maven module, with packages organized around the log
 Proposed package structure:
 
 ```text
-com.languagemate
+com.fkhr.languagemate
 ├── mcp
 ├── agent
 ├── application
