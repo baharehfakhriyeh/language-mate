@@ -450,6 +450,14 @@ Flyway migrations must:
 - Seed the initial word types.
 - Preserve existing reference IDs and values in later migrations.
 
+Before the first Flyway run against each LanguageMate database, make sure the pgvector server extension files are installed for the PostgreSQL server version. Then connect to that database with a PostgreSQL administrator and run:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;
+```
+
+This enables pgvector once in the target database. The application database role is not a superuser and should not be granted superuser privileges; it may not have permission to create the extension itself. The Flyway migration includes the same `IF NOT EXISTS` statement as a safeguard after the administrator has enabled the extension.
+
 At application startup, initialize missing application settings:
 
 - `active_language_id = 1`

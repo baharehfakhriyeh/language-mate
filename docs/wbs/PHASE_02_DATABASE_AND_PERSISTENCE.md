@@ -1,0 +1,178 @@
+# Phase 2 — Database and Persistence
+
+**Status:** Approved WBS; task progress is tracked below.
+
+**Objective:** Establish PostgreSQL and pgvector persistence, create the agreed schema, and implement component-owned repository contracts with Data Access adapters. This phase does not implement business workflows or approval orchestration.
+
+## P2-T1 — Configure PostgreSQL persistence dependencies and connection settings
+
+**Status:** Completed  
+**Purpose and expected outcome:** Add the dependencies and configuration needed to connect to PostgreSQL, run Flyway migrations, and validate the schema through JPA.
+
+**Subtasks:**
+
+1. Inspect the existing Maven and Spring configuration.
+2. Add only the required PostgreSQL, Spring Data JPA, Flyway, and pgvector support.
+3. Configure database connection settings through externalized local configuration or environment variables.
+4. Configure Hibernate to validate the schema rather than generate or update it.
+5. Decide how local development and database integration tests will obtain PostgreSQL with pgvector.
+
+**Dependencies:** None. This establishes the foundation for P2-T2 through P2-T5.
+
+**Expected files/components:** Modify `pom.xml` and `src/main/resources/application.yml`; optionally add a local-only configuration file or test database setup, depending on the chosen approach.
+
+**Acceptance criteria:**
+
+- The application can be configured to connect to PostgreSQL without committing credentials.
+- Flyway and JPA are configured consistently with the documented design.
+- Hibernate does not modify the schema.
+- The pgvector extension can be used by migrations and persistence code.
+
+**Recommended tests:** Verify dependency resolution and application startup against a PostgreSQL/pgvector instance with schema validation enabled.
+
+**Complexity:** Medium.
+
+**Participation / decisions:** Review how PostgreSQL/pgvector will be supplied for local development and integration tests—for example, an existing local service or a containerized test database.
+
+**Implementation record:** Added Spring Data JPA, the PostgreSQL JDBC driver, Spring Boot's Flyway starter, and Flyway PostgreSQL support using Spring Boot dependency management. Added environment-overridable datasource settings and Hibernate schema validation. `mvn verify` passed on Java 25; there were no project test sources. The user reviewed and approved the task. pgvector 0.8.7 was compiled for PostgreSQL 18.6 and its extension files installed. The server extension was enabled by the PostgreSQL administrator in the new `language_mate` database before the app-role migration ran.
+
+## P2-T2 — Create the initial schema and stable reference data
+
+**Status:** In Progress  
+**Purpose and expected outcome:** Use Flyway to create all Phase 2 tables, constraints, relationships, and documented indexes, along with stable language and word-type reference data.
+
+**Subtasks:**
+
+1. Translate the table definitions in `DATABASE_DESIGN.md` into versioned migrations.
+2. Create the language, word type, vocabulary, grammar, document, analysis, chunk, settings, and embedding tables.
+3. Add identity columns, foreign keys, uniqueness rules, nullability, defaults, and timestamp columns.
+4. Enable pgvector and use `VECTOR(3072)` for all embedding columns.
+5. Seed German (`1`) and English (`2`) without changing their fixed IDs.
+6. Seed the initial word types.
+7. Add the documented relational and filtering indexes; assess optional lesson-array indexes against the documented query needs.
+8. Apply the documented deletion behavior: document deletion cascades to analyses and chunks; vocabulary and grammar survive analysis deletion with `analysis_id` set to `NULL`.
+
+**Dependencies:** P2-T1. Can be authored independently of P2-T3 after the schema mapping conventions are agreed.
+
+**Expected files/components:** Create versioned migration scripts under `src/main/resources/db/migration/`.
+
+**Acceptance criteria:**
+
+- A clean database can be migrated to the full documented schema.
+- Language IDs remain fixed, and word types are available as reference data.
+- Constraints enforce the specified uniqueness, required word type, and foreign-key behavior.
+- Embedding columns have dimension 3072.
+- Migrations preserve stable reference IDs and values.
+
+**Recommended tests:** Apply migrations to a clean PostgreSQL/pgvector database; verify tables, constraints, reference rows, vector dimensions, and deletion behavior.
+
+**Complexity:** Large.
+
+**Participation / decisions:** The design describes example word types but leaves the exact initial list open. Review that list before it is seeded. Also review any proposed index beyond the documented initial indexes.
+
+**Implementation record:** Created `V1__initial_schema.sql` with all ten documented tables, constraints, foreign keys, deletion rules, relational indexes, and `VECTOR(3072)` columns. Seeded German (ID 1), English (ID 2), and the proposed word types `NOUN`, `VERB`, `ADJECTIVE`, `ADVERB`, and `EXPRESSION`. Added GIN indexes for lesson-number arrays because the documented lesson filters use array-overlap queries. Deferred approximate vector indexes pending query/operator selection; the schema stores full 3072-dimensional `vector` values. Did not seed settings because Phase 3 initializes missing defaults without overwriting saved values. Created the local PostgreSQL role `fkhr` and database `language_mate`, owned by `fkhr`; enabled pgvector 0.8.7 as administrator. The first app start exposed that Spring Boot 4's Flyway auto-configuration starter was missing; added `spring-boot-starter-flyway`, reran `mvn verify`, and then applied V1 successfully. Verified all ten application tables, both language rows, all five word types, all three `vector(3072)` columns, and successful Hibernate startup. A transaction-scoped database check verified vocabulary/grammar uniqueness, mandatory word type, vector dimensions, document-to-analysis/chunk cascades, `analysis_id` nulling, and preservation of vocabulary/grammar embeddings; it rolled back all fixtures, leaving no test records. The task remains In Progress pending user review of the final dependency correction and test results.
+
+## P2-T3 — Define persistence mappings and component-owned repository contracts
+
+**Status:** Not Started  
+**Purpose and expected outcome:** Represent the schema in the persistence layer and define repository interfaces under the components that own the data, without adding business workflows.
+
+**Subtasks:**
+
+1. Map relational tables to persistence entities or records using the existing package structure.
+2. Map PostgreSQL arrays and timestamps according to the design (`List<String>`, `List<Integer>`, and `Instant` where applicable).
+3. Resolve the persistence mapping needed for pgvector columns while preserving the specified type and dimension.
+4. Define repository interfaces within their owning components:
+   - Knowledge Management: vocabulary, grammar, and their embedding persistence.
+   - Document Management: documents, analyses, and chunks.
+   - Settings Management: settings.
+   - Semantic Knowledge Retrieval: semantic-search repository contracts.
+5. Keep database-specific implementations and query details out of those owning interfaces.
+6. Avoid adding use-case services, approval logic, or speculative abstractions.
+
+**Dependencies:** P2-T2 for final schema shape; can proceed in parallel with P2-T2 on initial mapping review. P2-T4 depends on the repository contracts and mappings.
+
+**Expected files/components:** Create persistence mappings in the relevant business and Data Access packages under `src/main/java/com/fkhr/languagemate/`; exact class placement should follow the existing package conventions.
+
+**Acceptance criteria:**
+
+- Mappings match the migrated schema and documented relationships.
+- Repository interfaces reside with their owning components.
+- Semantic-search contracts are owned by Semantic Knowledge Retrieval.
+- No business workflow or transaction orchestration is placed in Data Access.
+- No additional top-level architectural component is introduced.
+
+**Recommended tests:** Add focused mapping tests where useful; verify Spring Data can construct repositories and Hibernate schema validation succeeds against the migrated database.
+
+**Complexity:** Large.
+
+**Participation / technical learning:** Review how JPA mappings handle PostgreSQL arrays and how pgvector is represented or queried while retaining the documented Spring Data JPA/custom SQL boundary.
+
+## P2-T4 — Implement Data Access repository adapters
+
+**Status:** Not Started  
+**Purpose and expected outcome:** Implement the owning components’ repository contracts using Spring Data and database-specific SQL where required.
+
+**Subtasks:**
+
+1. Implement relational persistence adapters for vocabulary, grammar, documents, analyses, chunks, and settings.
+2. Implement associated embedding persistence for vocabulary and grammar.
+3. Implement the semantic-search repository adapters and vector query foundations required by the owned contracts.
+4. Ensure adapter operations respect declared foreign keys and cascades.
+5. Keep transaction boundaries for future application workflows out of these adapters unless a repository operation specifically requires one.
+6. Avoid implementing semantic retrieval workflows or embedding generation, which belong to later phases.
+
+**Dependencies:** P2-T3. Parts can be implemented independently by data ownership area once mappings and contracts are stable.
+
+**Expected files/components:** Create Data Access repository implementations under `src/main/java/com/fkhr/languagemate/infrastructure/persistence/`, plus any narrowly scoped SQL/query support needed for pgvector.
+
+**Acceptance criteria:**
+
+- Each Phase 2 repository contract has a functioning persistence implementation.
+- Basic relational save and retrieval operations work for the documented records.
+- pgvector columns can be persisted and semantic-query adapters can execute the required vector SQL.
+- Data Access contains no business workflow logic.
+- No embedding generation or approval lifecycle is implemented.
+
+**Recommended tests:** Repository integration tests for basic persistence, relationship behavior, uniqueness constraints, arrays, timestamps, and vector persistence/query execution.
+
+**Complexity:** Large.
+
+**Participation / decisions:** Review the semantic repository contracts and SQL together. The database design leaves vector index type and operator class to be selected after confirming the similarity metric and pgvector version; avoid adding a vector index until that choice is evidenced.
+
+## P2-T5 — Verify migrations and repository behavior with PostgreSQL integration tests
+
+**Status:** Not Started  
+**Purpose and expected outcome:** Demonstrate that migrations and repository adapters behave correctly against PostgreSQL with pgvector, including important integrity and deletion rules.
+
+**Subtasks:**
+
+1. Establish a repeatable integration-test database setup based on the decision in P2-T1.
+2. Test Flyway migration from a clean database and Hibernate schema validation.
+3. Test repository persistence and retrieval for each ownership area.
+4. Test uniqueness and required-field constraints.
+5. Test document/analysis/chunk cascade behavior and preservation of vocabulary, grammar, and their embeddings.
+6. Test persistence and retrieval behavior for 3072-dimensional vectors.
+7. Record any limits or findings that affect later phases without expanding Phase 2 scope.
+
+**Dependencies:** P2-T1 through P2-T4.
+
+**Expected files/components:** Create integration tests under `src/test/java/` and test configuration or fixtures under `src/test/resources/`; adjust production persistence code only to fix Phase 2 defects uncovered by verification.
+
+**Acceptance criteria:**
+
+- A clean PostgreSQL/pgvector database migrates successfully.
+- Repository tests exercise the real database behavior relevant to schema and adapters.
+- Required constraints and deletion rules are verified.
+- Hibernate validates the migrated schema.
+- Test results and any unrun checks are reported accurately.
+
+**Recommended tests:** Maven test/verify with the PostgreSQL integration-test profile or equivalent repeatable setup.
+
+**Complexity:** Medium.
+
+## Task relationships and review points
+
+P2-T1 enables the remaining work. P2-T2 and the initial mapping work in P2-T3 can proceed independently once conventions are settled. P2-T4 follows the contracts and mappings; P2-T5 verifies the assembled phase.
+
+Decisions for review are the local/test PostgreSQL setup, the initial word-type seed list, and the pgvector mapping/query approach and similarity index choices. The pgvector and JPA portions are the main technical learning opportunities. No AI prompts, model calls, or embedding generation are part of this phase; embeddings are only stored and queried as persistence data.

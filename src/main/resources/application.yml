@@ -5,6 +5,15 @@ spring:
     banner-mode: off
   profiles:
     default: local
+  datasource:
+    url: ${LANGUAGEMATE_DB_URL:jdbc:postgresql://localhost:5432/language_mate}
+    username: ${LANGUAGEMATE_DB_USERNAME:postgres}
+    password: ${LANGUAGEMATE_DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
   ai:
     mcp:
       server:
