@@ -1,0 +1,6 @@
+# Copy this file to application-local.yml and replace the placeholders.
+spring:
+  datasource:
+    url: "jdbc:postgresql://localhost:5432/language_mate_test"
+    username: "your-postgresql-username"
+    password: "your-postgresql-password"

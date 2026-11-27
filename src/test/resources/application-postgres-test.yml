@@ -1,0 +1,16 @@
+spring:
+  datasource:
+    hikari:
+      connection-init-sql: SET search_path TO languagemate_test, public
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    schemas: languagemate_test
+    default-schema: languagemate_test
+    create-schemas: true
+  ai:
+    mcp:
+      server:
+        stdio: false

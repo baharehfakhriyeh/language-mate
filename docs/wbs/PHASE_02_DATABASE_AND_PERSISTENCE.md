@@ -1,12 +1,12 @@
 # Phase 2 — Database and Persistence
 
-**Status:** Approved WBS; task progress is tracked below.
+**Status:** Completed; all Phase 2 tasks were implemented, verified, and approved.
 
 **Objective:** Establish PostgreSQL and pgvector persistence, create the agreed schema, and implement component-owned repository contracts with Data Access adapters. This phase does not implement business workflows or approval orchestration.
 
 ## P2-T1 — Configure PostgreSQL persistence dependencies and connection settings
 
-**Status:** Completed  
+**Status:** Completed
 **Purpose and expected outcome:** Add the dependencies and configuration needed to connect to PostgreSQL, run Flyway migrations, and validate the schema through JPA.
 
 **Subtasks:**
@@ -34,11 +34,11 @@
 
 **Participation / decisions:** Review how PostgreSQL/pgvector will be supplied for local development and integration tests—for example, an existing local service or a containerized test database.
 
-**Implementation record:** Added Spring Data JPA, the PostgreSQL JDBC driver, Spring Boot's Flyway starter, and Flyway PostgreSQL support using Spring Boot dependency management. Added environment-overridable datasource settings and Hibernate schema validation. `mvn verify` passed on Java 25; there were no project test sources. The user reviewed and approved the task. pgvector 0.8.7 was compiled for PostgreSQL 18.6 and its extension files installed. The server extension was enabled by the PostgreSQL administrator in the new `language_mate` database before the app-role migration ran.
+**Implementation record:** Added Spring Data JPA, the PostgreSQL JDBC driver, Spring Boot's Flyway starter, and Flyway PostgreSQL support using Spring Boot dependency management. Added Hibernate schema validation. The user chose Spring Boot profiles for local configuration: shared settings remain in `application.yml`, `local` is the default profile, and datasource settings live in the ignored root-level `application-local.yml`; a placeholder-only `application-local.example.yml` is committed. `.env` and local configuration are ignored. No config dependency was added. pgvector 0.8.7 was compiled for PostgreSQL 18.6 and enabled by the administrator in `language_mate`. The user reviewed and approved the task.
 
 ## P2-T2 — Create the initial schema and stable reference data
 
-**Status:** In Progress
+**Status:** Completed
 **Purpose and expected outcome:** Use Flyway to create all Phase 2 tables, constraints, relationships, and documented indexes, along with stable language and word-type reference data.
 
 **Subtasks:**
@@ -70,7 +70,7 @@
 
 **Participation / decisions:** The design describes example word types but leaves the exact initial list open. Review that list before it is seeded. Also review any proposed index beyond the documented initial indexes.
 
-**Implementation record:** Created `V1__initial_schema.sql` with all ten documented tables, constraints, foreign keys, deletion rules, relational indexes, and `VECTOR(3072)` columns. Seeded German (ID 1), English (ID 2), and the proposed word types `NOUN`, `VERB`, `ADJECTIVE`, `ADVERB`, and `EXPRESSION`. Added GIN indexes for lesson-number arrays because the documented lesson filters use array-overlap queries. Deferred approximate vector indexes pending query/operator selection; the schema stores full 3072-dimensional `vector` values. Did not seed settings because Phase 3 initializes missing defaults without overwriting saved values. Created the local PostgreSQL role `fkhr` and database `language_mate`, owned by `fkhr`; enabled pgvector 0.8.7 as administrator. The first app start exposed that Spring Boot 4's Flyway auto-configuration starter was missing; added `spring-boot-starter-flyway`, reran `mvn verify`, and then applied V1 successfully. Verified all ten application tables, both language rows, all five word types, all three `vector(3072)` columns, and successful Hibernate startup. A transaction-scoped database check verified vocabulary/grammar uniqueness, mandatory word type, vector dimensions, document-to-analysis/chunk cascades, `analysis_id` nulling, and preservation of vocabulary/grammar embeddings; it rolled back all fixtures, leaving no test records. The task remains In Progress pending user review of the final dependency correction and test results.
+**Implementation record:** Created `V1__initial_schema.sql` with all ten documented tables, constraints, foreign keys, deletion rules, relational indexes, and `VECTOR(3072)` columns. Seeded German (ID 1), English (ID 2), and the approved word types `NOUN`, `VERB`, `ADJECTIVE`, `ADVERB`, and `EXPRESSION`. Added GIN indexes for lesson-number arrays because documented lesson filters use array-overlap queries. Deferred approximate vector indexes pending query/operator selection; the schema stores full 3072-dimensional `vector` values. Did not seed settings because Phase 3 initializes missing defaults without overwriting saved values. Created the local PostgreSQL role `fkhr` and database `language_mate`; enabled pgvector 0.8.7 as administrator. Added the missing Spring Boot Flyway auto-configuration starter after the first app start exposed it. Verified schema, seeds, vector dimensions, Hibernate startup, constraints, and deletion behavior with rolled-back fixtures. The user reviewed and approved the task.
 
 ## P2-T3 — Define persistence mappings and component-owned repository contracts
 
@@ -108,11 +108,11 @@
 
 **Participation / technical learning:** Review how JPA mappings handle PostgreSQL arrays and how pgvector is represented or queried while retaining the documented Spring Data JPA/custom SQL boundary.
 
-**Implementation record:** Added component model records and plain repository contracts for Knowledge Management, Document Management, Settings Management, and Semantic Knowledge Retrieval. Added Hibernate entity mappings for all ten migrated tables, including PostgreSQL arrays, `Instant` timestamps, one-to-one embedding rows, database-owned identity values, and 3072-dimensional pgvector columns using Hibernate's vector module. Database-generated creation timestamps are mapped as insert-generated values so PostgreSQL remains the source of the defaults. Added a PostgreSQL-backed integration test that persists and reloads arrays, timestamps, and vectors in a rollback-scoped transaction. Spring Boot startup with Hibernate `ddl-auto: validate` confirms the mappings match the migrated `language_mate` schema. `mvn verify` passed on Java 25 with one integration test run. Repository adapters are intentionally deferred to P2-T4; contracts remain independent of Spring Data and JPA. Awaiting user review before marking this task Completed.
+**Implementation record:** Added component model records and plain repository contracts for Knowledge Management, Document Management, Settings Management, and Semantic Knowledge Retrieval. Added Hibernate entity mappings for all ten migrated tables, including PostgreSQL arrays, `Instant` timestamps, one-to-one embedding rows, database-owned identity values, and 3072-dimensional pgvector columns using Hibernate's vector module. Database-generated creation timestamps are mapped as insert-generated values so PostgreSQL remains the source of the defaults. Added a PostgreSQL-backed integration test that persists and reloads arrays, timestamps, and vectors in a rollback-scoped transaction. Spring Boot startup with Hibernate `ddl-auto: validate` confirms the mappings match the migrated schema. `mvn verify` passed on Java 25 with one integration test run. Repository adapters were implemented in P2-T4; contracts remain independent of Spring Data and JPA. The user reviewed and approved the task.
 
 ## P2-T4 — Implement Data Access repository adapters
 
-**Status:** Not Started  
+**Status:** Completed
 **Purpose and expected outcome:** Implement the owning components’ repository contracts using Spring Data and database-specific SQL where required.
 
 **Subtasks:**
@@ -142,9 +142,11 @@
 
 **Participation / decisions:** Review the semantic repository contracts and SQL together. The database design leaves vector index type and operator class to be selected after confirming the similarity metric and pgvector version; avoid adding a vector index until that choice is evidenced.
 
+**Implementation record:** Implemented all component-owned persistence contracts through adapters in `infrastructure.persistence.knowledge`, `.document`, `.settings`, and `.semantic`, with internal Spring Data repositories separated into their package-level `repository` subpackages. Entity/model conversions remain in the adapters; JPA entities stay in `infrastructure.persistence.entity`. Added PostgreSQL semantic queries consistently using cosine distance (`<=>`) and ascending distance order, applying the documented optional relational filters. Centralized vector dimension validation, finite-value validation, cosine ordering SQL, and positive-limit validation. Documented `vector_cosine_ops` for future vector indexes; no vector index was created. Organized tests under the equivalent persistence ownership tree, separating unit tests from ownership-specific integration tests; schema mapping integration remains at the persistence root. The suite covers adapter conversions, query validation, CRUD/filter behavior, embedding insert/update, cosine ranking for all three search types, timestamps/arrays/vectors, and database deletion rules. `mvn verify` passed against local PostgreSQL/pgvector: 19 tests, 0 failures/errors/skips. The user reviewed and approved the task.
+
 ## P2-T5 — Verify migrations and repository behavior with PostgreSQL integration tests
 
-**Status:** Not Started  
+**Status:** Completed  
 **Purpose and expected outcome:** Demonstrate that migrations and repository adapters behave correctly against PostgreSQL with pgvector, including important integrity and deletion rules.
 
 **Subtasks:**
@@ -172,6 +174,8 @@
 **Recommended tests:** Maven test/verify with the PostgreSQL integration-test profile or equivalent repeatable setup.
 
 **Complexity:** Medium.
+
+**Implementation record:** Added the `postgres-integration` Maven profile and test-only configuration for the dedicated `language_mate_test` database and `languagemate_test` schema. Added integration tests for clean Flyway migration, stable seed data, all ten tables, vector dimensions, Hibernate validation, repository persistence/retrieval, constraints, cosine search, and deletion rules. The migration test verifies it is connected to `language_mate_test` before cleaning only `languagemate_test`, leaving the administrator-enabled pgvector extension in `public` untouched. The local profile configuration is loaded from the root-level ignored `application-local.yml`; the committed example contains placeholders only. Verified `language_mate_test` exists and pgvector is enabled. `mvnw.cmd -Dmaven.repo.local=target/m2repo -Ppostgres-integration verify` passed on Java 25: 21 tests, 0 failures, 0 errors, 0 skipped; the test also confirmed `local` is the default profile and the application context starts with Hibernate validation. The user approved P2-T5 and confirmed Phase 2 is finished.
 
 ## Task relationships and review points
 

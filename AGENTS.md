@@ -6,11 +6,11 @@
 
 LanguageMate is a local-first, single-user AI-powered language-learning application.
 
-The application connects to ChatGPT Desktop through an MCP server using STDIO. It helps the user analyse learning documents, manage vocabulary and grammar, retrieve saved knowledge, answer language-learning questions, and generate learning material.
+It connects to ChatGPT Desktop through an MCP server using STDIO. It supports document analysis, vocabulary and grammar management, semantic knowledge retrieval, language-learning questions, and learning material generation.
 
 Original learning documents remain in Google Drive. LanguageMate stores document metadata and approved learning data in PostgreSQL.
 
-The MVP is a modular monolith implemented as a single Spring Boot application and a single Maven module.
+The MVP is a modular monolith implemented as one Spring Boot application and one Maven module.
 
 ### Technology Stack
 
@@ -18,8 +18,7 @@ The MVP is a modular monolith implemented as a single Spring Boot application an
 - Spring Boot
 - Spring AI 2.0.2
 - Maven
-- PostgreSQL
-- pgvector
+- PostgreSQL with pgvector
 - Flyway
 - MCP over STDIO
 - Google Drive API with OAuth2
@@ -28,422 +27,283 @@ The MVP is a modular monolith implemented as a single Spring Boot application an
 
 ### AI Configuration
 
-Chat providers:
+- Supported chat providers: Gemini and Groq.
+- Default chat provider: Gemini.
+- Active chat provider is persisted in application settings and can be changed through MCP.
+- Embedding provider: Google GenAI.
+- Embedding model: `gemini-embedding-001`.
+- Embedding dimensions: 3072.
+- Embeddings always use Gemini, regardless of the selected chat provider.
 
-- Gemini
-- Groq
-
-Default chat provider: Gemini.
-
-The active chat provider is persisted in application settings. The user can change it through the MCP interface.
-
-Embedding provider:
-
-- Google GenAI
-
-Embedding model:
-
-- `gemini-embedding-001`
-
-Embedding dimensions:
-
-- 3072
-
-Embeddings always use Gemini, regardless of the selected chat provider.
-
-The application does not persist conversation history.
+Conversation history is not persisted.
 
 ---
 
-## 2. General Development Principles
+## 2. Project Documentation and Sources of Truth
 
-### 2.1 Follow the documented architecture
+The following documents define the detailed requirements and technical design:
 
-The following documents define the project's requirements, architecture, database design, AI behavior, MCP interface, and implementation roadmap:
+| Document | Responsibility |
+|---|---|
+| `README.md` | Project introduction |
+| `docs/REQUIREMENTS.md` | Functional and non-functional requirements |
+| `docs/ARCHITECTURE.md` | Components, responsibilities, and dependencies |
+| `docs/DATABASE_DESIGN.md` | Database schema and persistence rules |
+| `docs/AI_AND_RAG.md` | AI integration, prompts, embeddings, and retrieval |
+| `docs/MCP_DESIGN.md` | External MCP tools and contracts |
+| `docs/IMPLEMENTATION_PLAN.md` | Implementation phases and roadmap |
+| `docs/wbs/` | Approved phase-specific WBS documents |
 
-- `README.md`
-- `docs/REQUIREMENTS.md`
-- `docs/ARCHITECTURE.md`
-- `docs/DATABASE_DESIGN.md`
-- `docs/AI_AND_RAG.md`
-- `docs/MCP_DESIGN.md`
-- `docs/IMPLEMENTATION_PLAN.md`
+Follow the relevant documentation when implementing a task.
 
-Read the relevant documentation before implementing a feature.
+Do not read or reproduce entire documents unnecessarily. Inspect only relevant sections and expand the scope when dependencies require it.
 
-Do not independently redesign established architectural decisions.
+`AGENTS.md` provides permanent development and collaboration rules. Detailed technical specifications belong in their respective documents.
 
-If implementation reveals a genuine architectural problem, explain it and discuss it before changing the design.
+If implementation reveals a genuine problem with an established decision, explain the issue and discuss it with the user before changing the design.
 
-### 2.2 Keep the application simple
+The user's latest explicit decisions take precedence over older project documentation. Update affected documentation when an approved decision changes.
 
-- Use a modular monolith.
+---
+
+## 3. General Development Principles
+
+- Follow the documented modular-monolith architecture.
 - Keep one Spring Boot application and one Maven module.
+- Use Java 25 and the documented technology versions.
 - Organize packages by business responsibility.
-- Avoid microservices.
-- Do not introduce multiple AI agents.
-- Do not introduce workflow engines or custom frameworks without a concrete need.
 - Prefer straightforward Spring and Spring AI functionality.
-- Avoid unnecessary abstractions, interfaces, dependencies, and boilerplate.
+- Avoid unnecessary abstractions, interfaces, dependencies, frameworks, and boilerplate.
+- Reuse existing functionality where appropriate.
+- Do not duplicate functionality or introduce speculative features.
+- Do not perform unrelated refactoring.
+- Preserve existing behavior unless the assigned task requires a change.
+- Do not independently redesign established architectural decisions.
 
-### 2.3 Inspect before introducing new code
-
-Before introducing a new class, interface, package, abstraction, or dependency:
-
-1. Inspect the existing implementation.
-2. Check whether the required functionality already exists.
-3. Review the architecture and relevant documentation.
-4. Reuse existing functionality when appropriate.
-5. Introduce something new only when there is a concrete reason.
-
-Do not duplicate existing functionality or create abstractions speculatively.
-
-### 2.4 Keep responsibilities clear
-
-Each component must remain within its documented responsibility.
-
-Avoid:
-
-- Business logic in controllers or MCP tool definitions.
-- Repository access from the AI Agent.
-- Database access from the Document Processing component.
-- AI analysis inside Document Processing.
-- Workflow prompts inside AI Provider Integration.
-- Persistence orchestration inside the AI Agent.
+Before introducing a new class, interface, abstraction, package, or dependency, inspect the existing implementation and relevant documentation to establish that it is necessary.
 
 ---
 
-## 3. Architecture and Component Responsibilities
+## 4. Architecture and Dependency Rules
 
-LanguageMate contains the following main components.
+Follow `docs/ARCHITECTURE.md` for detailed component responsibilities and boundaries.
 
-### 3.1 MCP Interface
+The following rules are mandatory.
 
-- Exposes MCP tools to ChatGPT Desktop.
+### MCP Interface
+
+- Exposes external MCP tools to ChatGPT Desktop.
 - Validates and maps tool arguments.
-- Routes agent-driven requests to the AI Agent.
+- Routes `process_request` to the AI Agent.
 - Routes direct operations to Application Services.
 - Does not implement business workflows.
 
-### 3.2 AI Agent
+### AI Agent
 
 - Interprets natural-language requests.
-- Determines which application functionality is required.
-- Invokes internal Spring AI tools.
+- Determines the required application functionality.
+- Invokes internal Spring AI `@Tool` methods.
 - Handles clarification and communicates workflow outcomes.
 - Uses AI Provider Integration for reasoning and response generation.
 
-The AI Agent must not:
-
+The AI Agent must never:
 - Access repositories directly.
 - Call business-management components directly.
 - Perform persistence operations.
 - Own document-analysis workflow prompts.
 
-The AI Agent invokes application functionality through Spring AI `@Tool` methods.
+Every internal Spring AI `@Tool` method must delegate only to Application Services.
 
-Every internal `@Tool` method must delegate only to Application Services.
+### Application Services
 
-### 3.3 Application Services
-
-Application Services owns application-level orchestration.
+Owns application-level use-case orchestration.
 
 Responsibilities include:
-
 - Coordinating business components.
-- Managing application use cases.
+- Managing application workflows.
 - Owning transaction boundaries.
 - Managing in-memory pending operations.
 - Coordinating approval and rejection.
-- Managing request-level application behavior.
 - Providing application functionality to the AI Agent through internal tools.
 
 Application Services must not access repositories directly.
 
-### 3.4 Document Analysis Workflow
+### Business Components
 
-Document Analysis Workflow is a specialized workflow service inside the application layer.
+The main business components are:
 
-It is not a separate top-level architectural component.
+- Document Analysis Workflow
+- Knowledge Management
+- Document Processing
+- Document Management
+- Semantic Knowledge Retrieval
+- Settings Management
 
-Responsibilities include:
+Each component owns its documented responsibilities and repository interfaces.
 
-- Preparing document-analysis requests.
-- Managing document-analysis prompts.
-- Requesting structured AI output.
-- Interpreting and validating analysis results.
-- Coordinating document-analysis processing.
+### Document Analysis Workflow
 
-It does not own approval or persistence orchestration.
+A specialized workflow service inside the application layer, not a separate top-level architectural component.
 
-Application Services coordinates the approval and persistence lifecycle.
+It owns document-analysis preparation, prompts, structured AI output, result interpretation, and validation.
 
-### 3.5 Knowledge Management
+Application Services owns approval and persistence orchestration.
 
-Responsibilities include:
+### Document Processing
 
-- Vocabulary management.
-- Grammar management.
-- Knowledge validation.
-- Vocabulary and grammar persistence through owned repository interfaces.
-- Embedding lifecycle coordination.
-
-Repository interfaces owned by this component include:
-
-- `VocabularyRepository`
-- `GrammarRepository`
-- `VocabularyEmbeddingRepository`
-- `GrammarEmbeddingRepository`
-
-### 3.6 Document Processing
-
-Responsibilities include:
-
-- Retrieving document content through `DocumentSource`.
-- Extracting text from supported file formats.
-- Determining document scope.
-- Normalizing extracted text.
-- Splitting content into chunks.
-- Assigning page and lesson metadata.
+Owns document retrieval through `DocumentSource`, text extraction, scope determination, normalization, chunking, and page/lesson metadata.
 
 Supported formats:
-
-- PDF containing extractable text.
+- Text-based PDF.
 - DOCX.
 - TXT.
 
-OCR and scanned-document processing are outside the MVP scope.
+OCR and scanned-document processing are outside MVP scope.
 
-Document Processing must not:
+Document Processing must not persist data, perform AI analysis, manage approval, or depend on AI Provider Integration.
 
-- Persist data.
-- Perform AI analysis.
-- Manage approval.
-- Depend on AI Provider Integration.
+### Document Management
 
-It uses the `DocumentSource` abstraction, implemented by Google Drive Integration.
+Owns document metadata, analyses, chunks, and their persistence interfaces.
 
-### 3.7 Document Management
+### Knowledge Management
 
-Responsibilities include:
+Owns vocabulary and grammar management, validation, persistence interfaces, and embedding lifecycle coordination.
 
-- Document metadata.
-- Document analysis records.
-- Document chunks.
-- Persistence interfaces for document-related data.
+### Semantic Knowledge Retrieval
 
-Repository interfaces owned by this component include:
+Owns semantic retrieval over vocabulary, grammar, and document chunks. It combines vector similarity with relational filtering.
 
-- `DocumentRepository`
-- `DocumentAnalysisRepository`
-- `DocumentChunkRepository`
+### Settings Management
 
-Document Management does not own high-level application approval orchestration.
+Owns application settings and the `SettingsRepository` abstraction.
 
-### 3.8 Semantic Knowledge Retrieval
+### AI Provider Integration
 
-Responsibilities include semantic search over:
+Owns Gemini and Groq chat integrations, Gemini embedding integration, provider configuration, and AI request execution.
 
-- Vocabulary.
-- Grammar.
-- Document chunks.
+It must not own workflow prompts.
 
-It combines vector similarity with relational filtering.
+### Google Drive Integration
 
-It owns the following semantic-search repository interfaces:
+Owns Google Drive API communication, OAuth2 authentication, file metadata/content retrieval, and the `DocumentSource` implementation.
 
-- `VocabularySemanticSearchRepository`
-- `GrammarSemanticSearchRepository`
-- `DocumentChunkSemanticSearchRepository`
-
-### 3.9 Settings Management
-
-Responsibilities include:
-
-- Application settings.
-- Active learning language.
-- Active chat provider.
-- Settings persistence abstraction.
-
-It owns `SettingsRepository`.
-
-Application Services coordinates application-level settings operations.
-
-### 3.10 AI Provider Integration
-
-Responsibilities include:
-
-- Gemini chat integration.
-- Groq chat integration.
-- Gemini embedding integration.
-- Provider-specific configuration.
-- AI request execution.
-
-AI Provider Integration must not own workflow prompts.
-
-Prompts belong to the component or workflow that defines the required AI behavior.
-
-The selected chat provider must not affect embedding generation.
-
-### 3.11 Google Drive Integration
-
-Responsibilities include:
-
-- Google Drive API communication.
-- OAuth2 authentication.
-- Retrieving file metadata.
-- Retrieving document content.
-- Implementing `DocumentSource`.
-
-OAuth2 refresh-token storage must be outside the repository, in an application-specific local directory, for example:
+OAuth2 refresh tokens must be stored outside the repository in an application-specific local directory, for example:
 
 `~/.languagemate/credentials/google-drive-token.json`
 
-Credentials must never be committed to Git and must be protected with appropriate file permissions.
+Credentials must never be committed to Git and must have appropriate file permissions.
 
-### 3.12 Data Access
+### Data Access
 
-Data Access implements repository interfaces owned by the business components.
+Implements repository interfaces owned by business components. It contains database-specific persistence implementations, not business logic.
 
-It contains database-specific persistence implementations.
+### Dependency Rules
 
-It must not become the owner of business logic.
-
----
-
-## 4. Dependency Rules
-
-Respect the following dependency rules:
-
-1. MCP Interface routes `process_request` to the AI Agent.
-2. Direct MCP operations route to Application Services.
-3. The AI Agent invokes Application Services through Spring AI `@Tool` methods.
-4. Internal `@Tool` methods delegate only to Application Services.
-5. The AI Agent must not access repositories or business-management components directly.
-6. Application Services coordinates business components.
-7. Business components own their repository interfaces.
-8. Data Access implements those repository interfaces.
-9. Document Processing depends on `DocumentSource`, not directly on Google Drive Integration.
-10. Google Drive Integration implements `DocumentSource`.
-11. Document Processing must not depend on AI Provider Integration or Data Access.
-12. Semantic Knowledge Retrieval owns its semantic-search repository interfaces.
-13. AI Provider Integration executes AI requests but does not own workflow prompts.
-
-Keep dependencies consistent with the component boundaries defined in `docs/ARCHITECTURE.md`.
+1. MCP Interface routes agent-driven requests to AI Agent and direct operations to Application Services.
+2. AI Agent invokes application functionality only through internal Spring AI `@Tool` methods.
+3. Internal `@Tool` methods delegate only to Application Services.
+4. Application Services coordinates business components.
+5. Business components own their repository interfaces.
+6. Data Access implements those interfaces.
+7. Document Processing depends on `DocumentSource`, not directly on Google Drive Integration.
+8. Google Drive Integration implements `DocumentSource`.
+9. Document Processing must not depend on AI Provider Integration or Data Access.
+10. Semantic Knowledge Retrieval owns its semantic-search repository interfaces.
+11. AI Provider Integration executes AI requests but does not own workflow prompts.
 
 ---
 
-## 5. AI and Spring AI Guidelines
-
-### 5.1 Spring AI
+## 5. AI and Spring AI Rules
 
 Use Spring AI 2.0.2.
 
-Prefer its existing capabilities for:
-
-- Chat interactions.
-- Tool calling.
-- Structured output.
-- Embedding generation.
-- Model integration.
+Prefer its existing capabilities for chat interactions, tool calling, structured output, embedding generation, and model integration.
 
 Do not build custom tool registries, schema engines, agent frameworks, or execution frameworks when Spring AI already provides the required functionality.
 
-### 5.2 Prompt ownership
+### Prompt Ownership
 
-Prompts belong to the component or workflow that owns the behavior.
+Prompts belong to the component or workflow that defines the required behavior.
 
 Examples:
+- Agent system prompt: AI Agent.
+- Document-analysis prompts: Document Analysis Workflow.
+- Other workflow prompts: Their respective workflows.
 
-- The Agent system prompt belongs to AI Agent.
-- Document-analysis prompts belong to Document Analysis Workflow.
-- Other workflow prompts belong to their corresponding workflows.
+AI Provider Integration only executes AI requests.
 
-AI Provider Integration executes AI requests and does not define business-specific prompts.
+### Chat Providers
 
-### 5.3 Chat provider selection
-
-Supported chat providers:
-
+Supported providers:
 - `GEMINI`
 - `GROQ`
 
-The default is `GEMINI`.
+Default provider: `GEMINI`.
 
-The selected provider is persisted in application settings.
+The active provider is persisted in application settings.
 
 The MCP tool `change_active_ai_provider` changes the active provider.
 
-A request must capture an immutable provider/model configuration snapshot at its start.
+Each request must capture an immutable provider/model configuration snapshot at its start. Provider changes affect subsequent requests, not requests already in progress.
 
-A provider change affects subsequent requests, not requests already in progress.
+Both configured provider integrations may be initialized at application startup. Select the appropriate configured model for each request.
 
-Both configured provider integrations may be initialized at application startup. The appropriate configured model is selected for each request.
-
-### 5.4 Embeddings
+### Embeddings
 
 Use Google GenAI with:
 
-`spring.ai.model.embedding=google-genai`
+- Model: `gemini-embedding-001`
+- Dimensions: `3072`
+- Spring AI embedding provider: Google GenAI
 
-`spring.ai.google.genai.embedding.text.model=gemini-embedding-001`
+All vocabulary, grammar, and document-chunk embeddings use this configuration.
 
-Embedding dimensions are 3072.
+Never silently change the embedding model or dimensions.
 
-Use this embedding configuration for vocabulary, grammar, and document chunks.
-
-Do not silently change the embedding model or dimensions.
-
-Changing the embedding model or dimensions requires re-embedding affected records and updating the corresponding database vector columns and indexes.
+A change requires re-embedding affected records and updating corresponding database vector columns and indexes.
 
 ---
 
 ## 6. Database and Persistence Rules
 
-Use PostgreSQL with pgvector.
+Use PostgreSQL with pgvector and Flyway for schema migrations and stable reference data.
 
-Use Flyway for database migrations and stable reference data.
+Follow `docs/DATABASE_DESIGN.md` for the complete schema.
 
-### 6.1 Default reference data
+### Essential Data Invariants
 
-Language IDs are fixed:
-
+Fixed language IDs:
 - German: `language_id = 1`
 - English: `language_id = 2`
 
-German is the default active learning language.
-
-Gemini is the default active chat provider.
+Defaults:
+- Active learning language: German.
+- Active chat provider: Gemini.
 
 Initialize missing application settings without overwriting existing saved settings.
 
-### 6.2 Data ownership
+Relational records are the source of truth. Embeddings support semantic retrieval and must remain consistent with their corresponding knowledge records.
 
-Relational database records are the source of truth.
+### Uniqueness
 
-Embeddings support semantic retrieval and must remain consistent with their corresponding knowledge records.
-
-Use repository interfaces owned by the appropriate business components. Data Access implements them.
-
-### 6.3 Uniqueness and validation
-
-Vocabulary uniqueness:
+Vocabulary:
 
 `(language_id, normalized_word, word_type_id)`
 
 `word_type_id` is mandatory.
 
-Grammar uniqueness:
+Grammar:
 
 `(language_id, normalized_title)`
 
-Enforce important data-integrity rules at both application and database levels where appropriate.
+Enforce important integrity constraints at both application and database levels where appropriate.
 
-### 6.4 Transactions
+### Transactions
 
 Approved document-analysis persistence must be atomic.
 
-The following data must be persisted together:
+The following must be persisted together:
 
 - Document metadata.
 - Document analysis.
@@ -456,93 +316,74 @@ If any required operation fails, roll back the entire transaction.
 
 Never leave a partially persisted approved analysis.
 
-### 6.5 Document deletion
+### Document Deletion
 
-Deleting a document cascades to its analyses and chunks.
+- Deleting a document cascades to its analyses and chunks.
+- Vocabulary and grammar records must be preserved.
+- Their `analysis_id` references must become `NULL` when the associated analysis is deleted.
+- Their embeddings must also be preserved.
 
-Vocabulary and grammar records must be preserved.
-
-Their `analysis_id` references must be set to `NULL` when the associated analysis is deleted.
-
-Their embeddings must also be preserved.
-
-Use the foreign-key behavior documented in `docs/DATABASE_DESIGN.md`.
+Follow the exact foreign-key behavior in `docs/DATABASE_DESIGN.md`.
 
 ---
 
-## 7. Document Analysis and Approval
+## 7. Document Analysis and Approval Rules
 
-### 7.1 Document analysis scope
+### Analysis Scope
 
 Support:
-
 - Whole-document analysis.
 - Selected lesson analysis.
 - Selected page-range analysis.
 
-Do not silently broaden the requested scope.
+Never silently broaden the requested scope.
 
 If requested page numbers are unavailable, ask the user before falling back to whole-document analysis.
 
-Lesson numbers are numeric values only.
+Lesson numbers are numeric values only. Use `NULL` when lesson metadata is unknown.
 
-Use `NULL` when lesson metadata is unknown.
+### Document Persistence
 
-### 7.2 Document metadata
+- Store Google Drive metadata, not the original document file.
+- Create a document record only after successful user approval and persistence.
+- Failed analysis attempts must not create document or analysis records.
+- A document may have multiple analyses.
+- If the same Drive file and same lesson/page scope have already been analysed, inform the user and ask before creating another analysis.
+- Never overwrite or update an existing analysis as part of a new analysis request.
 
-Store Google Drive metadata, not the original document file.
+### Approval
 
-A document record is created only after successful user approval and persistence.
+Show extracted and structured results before saving.
 
-Failed analysis attempts must not create document or analysis records.
-
-A document may have multiple analyses.
-
-If the same Drive file and same lesson/page scope have already been analysed, inform the user and ask before creating another analysis.
-
-Never overwrite or update an existing analysis as part of a new analysis request.
-
-### 7.3 Approval
-
-Show extracted and structured results to the user before saving them.
-
-Document-analysis results remain in memory while awaiting approval.
-
-No document, analysis, chunk, vocabulary, grammar, or embedding records are persisted before approval.
+No document, analysis, chunk, vocabulary, grammar, or embedding records may be persisted before approval.
 
 Direct prompt-created knowledge and modifications or deletions of existing knowledge also require approval before database changes.
 
-Do not invent a generic approval framework. Implement approval workflows according to the actual operations required.
+Do not introduce a generic approval framework. Implement approval workflows according to the actual operations required.
 
-### 7.4 Pending analysis identifiers
+### Pending Analysis
 
-Keep these identifiers distinct:
+Distinguish:
 
-- `pendingAnalysisId`: temporary in-memory identifier for an analysis awaiting approval.
-- `analysisId`: persisted database identifier generated only after successful approval and persistence.
+- `pendingAnalysisId`: Temporary in-memory identifier for an analysis awaiting approval.
+- `analysisId`: Persisted database identifier generated only after successful approval and persistence.
 
-Never use one in place of the other.
-
-### 7.5 Pending analysis lifecycle
-
-Pending analyses are stored in Java memory.
-
-They:
-
+Pending analyses:
+- Are stored in Java memory.
 - Have no expiration timeout.
 - Are not automatically cleaned up by a scheduled job.
 - Are lost when the application restarts.
 - Are removed after successful approval or rejection.
 
-Use concurrency protection for state transitions:
+Protect state transitions against concurrent operations:
 
 `PENDING_APPROVAL → APPROVING → COMPLETED`
 
-After a successful transaction, remove the pending item.
+After successful persistence, remove the pending item.
 
-If approval fails and the transaction rolls back, restore the pending state to `PENDING_APPROVAL`.
+If approval fails and the transaction rolls back, restore its state to `PENDING_APPROVAL`.
 
-Do not remove a pending item while it is being processed.
+Do not remove an item while it is being processed.
 
 Rejection removes the pending item without creating database records.
 
@@ -550,10 +391,9 @@ Rejection removes the pending item without creating database records.
 
 ## 8. Semantic Retrieval and RAG
 
-Semantic retrieval must combine vector similarity with appropriate relational filters.
+Semantic retrieval combines vector similarity with appropriate relational filtering.
 
 Support retrieval over:
-
 - Vocabulary.
 - Grammar.
 - Document chunks.
@@ -572,19 +412,17 @@ Keep retrieval logic within Semantic Knowledge Retrieval and workflow orchestrat
 
 Persist application settings using the settings key-value table.
 
-Required settings include:
-
+Required settings:
 - Active learning language.
 - Active chat provider.
 
 Defaults:
-
 - German (`language_id = 1`).
 - Gemini (`GEMINI`).
 
 Initialize missing defaults without overwriting existing user selections.
 
-Model names and provider-specific configuration belong in application configuration, not in user-editable database settings.
+Model names and provider-specific configuration belong in application configuration, not user-editable database settings.
 
 Each request uses an immutable configuration snapshot.
 
@@ -594,7 +432,7 @@ Each request uses an immutable configuration snapshot.
 
 Use MCP over STDIO.
 
-The documented external MCP tools are:
+External MCP tools:
 
 - `process_request`
 - `get_document_metadata`
@@ -604,25 +442,17 @@ The documented external MCP tools are:
 - `change_active_language`
 - `change_active_ai_provider`
 
-Follow `docs/MCP_DESIGN.md` for tool contracts and argument definitions.
+Follow `docs/MCP_DESIGN.md` for their contracts and argument definitions.
 
-MCP tools are external interfaces.
+External MCP tools and internal Spring AI `@Tool` methods are separate interfaces.
 
-Internal Spring AI `@Tool` methods are separate application-facing tools used by the AI Agent.
-
-Do not confuse the two.
-
-External direct-operation tools delegate to Application Services.
-
-Internal Spring AI `@Tool` methods also delegate only to Application Services.
-
-Do not put business logic or repository access in tool methods.
+Both delegate to Application Services. Tool methods must not contain business logic or access repositories directly.
 
 ---
 
 ## 11. MVP Scope Control
 
-Do not introduce the following unless explicitly approved as a future feature:
+Do not introduce the following unless explicitly approved as future features:
 
 - Multiple AI agents.
 - Microservices.
@@ -631,194 +461,162 @@ Do not introduce the following unless explicitly approved as a future feature:
 - Learning performance tracking.
 - Categories or tags.
 - OCR or scanned-document processing.
-- A generic workflow engine.
+- Generic workflow engines.
 - Unnecessary abstraction frameworks.
 
 Exercises are generated on request and are not persisted in the MVP.
 
-Keep the implementation aligned with `docs/REQUIREMENTS.md`.
+Keep implementation aligned with `docs/REQUIREMENTS.md`.
 
 ---
 
-## 12. Testing and Code Quality
+## 12. Development Workflow and Collaboration
 
-Write tests appropriate to the implemented functionality.
+These rules apply to every implementation task.
 
-Prefer focused unit tests for business logic and integration tests for interactions with databases, external services, and Spring components.
+### 12.1 Task Assignment and Scope
 
-Test important success and failure scenarios.
+- Follow `docs/IMPLEMENTATION_PLAN.md` and the approved WBS for the current phase.
+- Implement only the task explicitly assigned by the user.
+- Do not start subsequent tasks automatically.
+- Do not implement future-phase functionality unless it is an explicitly approved dependency.
+- Treat WBS approval as approval of the task breakdown, not automatic authorization to implement all tasks.
+- Do not silently add, remove, or redefine approved tasks.
+- Discuss scope changes with the user before implementing them.
 
-In particular:
+### 12.2 WBS Management
 
+Phase-specific WBS documents belong in `docs/wbs/`.
+
+Use the naming convention:
+
+`PHASE_XX_PHASE_NAME.md`
+
+Rules:
+
+1. Create a phase WBS only when that phase is about to begin.
+2. Save the approved WBS as the source of truth for that phase.
+3. Preserve the approved task breakdown.
+4. Do not update WBS task statuses after each implementation task.
+5. Track implementation outcomes during the phase through task completion reports and the current working context.
+6. At the end of the phase, update the WBS statuses and relevant implementation notes together in one batch.
+7. Mark a task `Completed` only after its acceptance criteria are met and the user has reviewed and accepted the implementation.
+8. Use these statuses:
+  - `Not Started`
+  - `In Progress`
+  - `Blocked`
+  - `Completed`
+9. If the user explicitly requests an earlier WBS update, follow that request.
+10. Keep `docs/IMPLEMENTATION_PLAN.md` as the high-level roadmap, not a replacement for phase WBS documents.
+
+Do not modify the WBS merely to record every individual task's progress.
+
+### 12.3 Before Implementation — Planning and Approval
+
+Before modifying files:
+
+1. Inspect the assigned task's acceptance criteria and relevant documentation.
+2. Inspect the existing implementation and relevant tests.
+3. Identify reusable functionality and affected files.
+4. Briefly explain your understanding and proposed implementation.
+5. Mention only significant technical decisions, dependencies, risks, and impacts.
+6. Ask the user for a decision only when a genuine unresolved choice affects implementation.
+
+Wait for explicit user approval before modifying files.
+
+Keep the planning response concise. Do not reproduce documentation, repeat established architecture decisions, or provide unnecessary implementation details.
+
+Do not modify project files during this stage.
+
+### 12.4 After Approval — Implementation
+
+- Implement only the assigned task and its approved subtasks.
+- Follow the approved approach and existing architecture.
+- Prefer simple, maintainable solutions.
+- Avoid unnecessary abstractions, dependencies, and unrelated refactoring.
+- Preserve existing functionality.
+- Handle errors appropriately.
+- Write appropriate tests.
+- Run relevant tests and the appropriate Maven build.
+- Verify acceptance criteria.
+- Report any implementation deviations and their reasons.
+
+Do not commit or push changes unless explicitly requested.
+
+### 12.5 Completion Report
+
+After each task, provide a concise report containing:
+
+1. Implemented functionality.
+2. Files created or modified.
+3. Important implementation decisions, only where relevant.
+4. Tests and actual results.
+5. Maven build result.
+6. Acceptance criteria status.
+7. Outstanding issues or limitations.
+8. What the user should review or understand.
+9. The next WBS task, without implementing it.
+
+Avoid repeating the original task description or providing lengthy explanations of routine code changes.
+
+Never claim a task is complete if its acceptance criteria have not been met.
+
+### 12.6 Testing and Quality Assurance
+
+- Prefer focused unit tests for business logic.
+- Use integration tests for database interactions, external services, and Spring component integration.
+- Test important success and failure scenarios.
 - Verify transaction rollback for failed approval.
-- Verify repository and database constraints.
+- Verify repository behavior and database constraints.
 - Verify provider selection and configuration snapshots.
 - Verify document scope handling.
 - Verify pending approval state transitions.
 - Verify semantic retrieval filters.
 - Verify MCP tool delegation.
-
-Do not claim tests pass unless they have actually been executed.
-
-Do not weaken or remove existing tests merely to make the build pass.
-
-Keep code readable, maintainable, and consistent with the existing project style.
-
----
-
-## 13. Development Workflow and Collaboration Rules
-
-These rules govern all implementation work performed by Codex.
-
-### 13.1 Follow the approved implementation plan and WBS
-
-- Follow `docs/IMPLEMENTATION_PLAN.md` and the WBS approved by the user for the current phase.
-- Implement only the task explicitly assigned by the user.
-- Do not start subsequent tasks automatically.
-- Do not implement functionality belonging to future phases unless it is an explicitly approved dependency of the assigned task.
-- Do not independently change established architectural decisions.
-- Treat the user's approval of a WBS as approval of its task breakdown, not automatic approval to implement every task.
-
-### WBS file management
-
-- Store phase-specific WBS documents in `docs/wbs/`.
-- Use the naming convention `PHASE_XX_PHASE_NAME.md`.
-- Create a WBS file for a phase only when that phase is about to begin. Do not create empty WBS files for future phases.
-- After the user approves a WBS, save the approved version in its corresponding file.
-- Treat the approved WBS file as the implementation task source of truth for that phase.
-- Update task statuses as implementation progresses, while preserving the approved task breakdown.
-- Do not silently add, remove, or redefine approved tasks. Discuss proposed scope changes with the user first.
-- Use the following task statuses:
-  - `Not Started`
-  - `In Progress`
-  - `Blocked`
-  - `Completed`
-- Mark a task as `Completed` only after its acceptance criteria have been met and the user has reviewed and accepted the implementation.
-- Record relevant implementation discoveries, decisions, and deviations in the phase's WBS file.
-- Keep `docs/IMPLEMENTATION_PLAN.md` as the high-level project roadmap. Do not use it as a substitute for detailed phase WBS files.
-
-### 13.2 Before implementation
-
-Before writing or modifying code:
-
-1. Read the relevant project instructions and documentation.
-2. Inspect the existing implementation and identify reusable classes, methods, configurations, and tests.
-3. Explain your understanding of the assigned task.
-4. Identify the files you expect to create or modify.
-5. Describe the proposed implementation approach.
-6. Explain important technical decisions and their reasoning.
-7. Identify dependencies, risks, and potential impacts on existing functionality.
-8. Ask the user for a decision if an important requirement or technical choice is genuinely unclear.
-
-Wait for the user's approval before starting implementation.
-
-Do not modify files during this planning and approval step.
-
-### 13.3 Implementation principles
-
-- Follow the existing architecture and package structure.
-- Prefer simple, maintainable solutions.
-- Avoid unnecessary abstractions, interfaces, classes, dependencies, and frameworks.
-- Do not duplicate existing functionality.
-- Do not introduce speculative functionality.
-- Follow Java 25 and the documented technology versions.
-- Write production-quality code rather than temporary shortcuts.
-- Handle errors explicitly and appropriately.
-- Keep changes focused on the assigned task.
-- Preserve existing functionality unless the task explicitly requires a change.
-- Do not perform unrelated refactoring.
-- Do not commit or push changes unless the user explicitly asks.
-
-### 13.4 Testing and quality assurance
-
-- Write appropriate unit and integration tests for the implemented functionality.
-- Test important success and failure scenarios.
-- Run relevant tests and the Maven build after implementation.
-- Do not claim that tests pass unless they were actually executed.
-- Never disable or weaken existing tests simply to make the build pass.
+- Do not claim tests pass unless they were actually executed.
+- Do not weaken or remove tests merely to make the build pass.
 - Report tests that could not be executed and explain why.
-- Report known failures honestly, even if they are unrelated to the assigned task.
+- Report known failures honestly, including unrelated failures.
 
-### 13.5 User participation and learning
-
-The user wants to participate actively in implementation, particularly in AI-related functionality.
+### 12.7 User Participation and Learning
 
 Act as both an implementation assistant and a technical learning partner.
 
-- Explain important Spring, Spring Boot, Spring AI, Java, database, and architectural concepts when relevant.
+The user wants to understand important Java, Spring Boot, Spring AI, MCP, database, and AI concepts.
+
+- Explain important technical decisions and relevant concepts.
 - Explain why an implementation approach is appropriate.
-- For AI-related functionality, explain the underlying concepts and relevant Spring AI APIs.
-- Explain model behavior, prompts, structured outputs, tool calling, embeddings, and retrieval when applicable.
-- Involve the user in important technical decisions rather than making assumptions.
-- When useful, suggest small experiments that help the user understand the technology.
-- Do not overwhelm the user with explanations of routine Java syntax or obvious implementation details.
+- For AI functionality, explain relevant Spring AI APIs and underlying concepts.
+- Involve the user in important technical decisions.
+- Suggest small experiments when they provide meaningful learning value.
+- Do not overwhelm the user with routine Java syntax or obvious implementation details.
 - Be honest about technical limitations and trade-offs.
 
-For tasks involving AI functionality, do not automatically implement everything without involving the user. Identify opportunities for pair programming, experimentation, and hands-on implementation.
+For AI-related tasks, identify opportunities for pair programming and hands-on implementation rather than automatically implementing everything.
 
-If the user explicitly asks to implement a task themselves, act as a pair programmer and mentor:
-
-1. Explain the concepts and technologies needed.
-2. Break the work into small logical coding steps.
-3. Explain each step before the user implements it.
-4. Let the user write the code.
-5. Review the user's implementation and explain mistakes or improvements.
-6. Give hints before providing complete solutions when the user is stuck.
-7. Help write and run tests.
-8. Move to the next step only after the user is ready.
-
-### 13.6 Completion report
-
-After completing each assigned task, provide a clear report containing:
-
-1. What was implemented.
-2. Files created or modified.
-3. Important implementation decisions and their reasoning.
-4. Tests performed and their actual results.
-5. Maven build results.
-6. Acceptance criteria status.
-7. Outstanding issues, limitations, or follow-up work.
-8. What the user should review or understand.
-9. The next WBS task, without implementing it.
-
-Do not claim that a task is complete if its acceptance criteria have not been met.
-
-### 13.7 Documentation changes
-
-- Update documentation only when implementation requires a genuine correction or clarification.
-- Do not modify architecture or requirements documents merely to describe routine implementation details that do not change established decisions.
-- Do not silently change documented decisions.
-- Explain proposed documentation changes and their reasons when they affect established requirements or architecture.
-- Keep implementation documentation consistent with the actual code.
-
-### 13.8 Scope and approval
-
-The user controls task assignment and approval.
-
-Do not:
-
-- Start implementation before approval of the proposed approach.
-- Start another WBS task automatically.
-- Expand the assigned scope without permission.
-- Introduce new architectural components or frameworks without a concrete need and discussion.
-- Commit or push code without explicit authorization.
-
-If an unexpected issue blocks implementation, explain the issue and propose a focused solution instead of silently changing scope.
+If the user explicitly wants to implement a task themselves, act as a mentor: explain concepts, break down the work, provide guidance, review their code, and help with testing.
 
 ---
 
-## 14. Documentation References
+## 13. Documentation Maintenance
 
-Before implementing a feature, consult the relevant documents:
+- Update documentation when implementation requires a genuine correction or clarification.
+- Keep documentation consistent with the actual implementation.
+- Do not modify architecture or requirements documents merely to describe routine implementation details.
+- Do not silently change established decisions.
+- Discuss documentation changes that affect requirements or architecture before making them.
+- Update the phase WBS only according to the WBS management rules in Section 12.2.
 
-| Document                      | Purpose                                            |
-| ----------------------------- | -------------------------------------------------- |
-| `README.md`                   | Project introduction and overview                  |
-| `docs/REQUIREMENTS.md`        | Functional and non-functional requirements         |
-| `docs/ARCHITECTURE.md`        | Architecture, components, and dependency rules     |
-| `docs/DATABASE_DESIGN.md`     | Database schema and persistence rules              |
-| `docs/AI_AND_RAG.md`          | AI integration, prompts, embeddings, and retrieval |
-| `docs/MCP_DESIGN.md`          | MCP tools and their contracts                      |
-| `docs/IMPLEMENTATION_PLAN.md` | Implementation phases and order                    |
+---
 
-This file provides persistent development guidance. If a specific task requires clarification, follow the user's latest explicit instructions while preserving established project decisions unless the user approves a change.
+## 14. Final Instruction
+
+Prioritize correctness, architectural consistency, maintainability, and the approved MVP scope.
+
+Use the smallest reasonable implementation that satisfies the assigned task.
+
+Avoid unnecessary exploration, repeated documentation reads, verbose explanations, speculative changes, and unrelated work.
+
+Follow the approval-first workflow and never proceed to another task without the user's instruction.
+
+If an unexpected issue blocks implementation, explain it and propose a focused solution instead of silently changing scope.

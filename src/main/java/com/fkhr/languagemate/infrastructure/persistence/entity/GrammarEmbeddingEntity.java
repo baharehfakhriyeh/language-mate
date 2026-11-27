@@ -76,4 +76,9 @@ public class GrammarEmbeddingEntity {
     public Instant getCreatedAt() {
         return createdAt;
     }
+
+    public void updateEmbedding(float[] embedding, String embeddingModel) {
+        this.embedding = embedding;
+        this.embeddingModel = embeddingModel;
+    }
 }

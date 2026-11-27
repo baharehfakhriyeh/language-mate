@@ -390,7 +390,9 @@ Use pgvector indexes for semantic similarity searches on:
 - `grammar_embedding.embedding`
 - `document_chunk.embedding`
 
-The exact index type and operator class should be selected during implementation after checking the chosen similarity metric and pgvector version. Do not add unnecessary vector indexes before validating query behavior and performance.
+LanguageMate uses cosine distance consistently for vocabulary, grammar, and document-chunk semantic searches. Queries use pgvector's `<=>` operator and sort by ascending distance because smaller distances indicate greater similarity.
+
+When vector indexes are added, use the `vector_cosine_ops` operator class for these columns. No vector index is created by the initial schema or P2-T4; validate query behavior and performance before adding one.
 
 ## 8. Lesson filtering
 

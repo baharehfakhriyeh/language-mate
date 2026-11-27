@@ -14,7 +14,8 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.test.context.ActiveProfiles;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -27,7 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 @SpringBootTest(classes = LanguageMateApplication.class)
 @Transactional
-@EnabledIfEnvironmentVariable(named = "LANGUAGEMATE_DB_URL", matches = ".+")
+@ActiveProfiles({"local", "postgres-test"})
+@EnabledIfSystemProperty(named = "languagemate.postgres.integration", matches = "true")
 class PersistenceMappingIntegrationTest {
 
     @Autowired
