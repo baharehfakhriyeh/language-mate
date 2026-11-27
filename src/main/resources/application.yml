@@ -1,3 +1,5 @@
+server:
+  port: 9091
 spring:
   application:
     name: language-mate
@@ -10,10 +12,38 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  datasource:
+    url: jdbc:postgresql://localhost:5432/language_mate_test
+    username:
+    password:
   ai:
     mcp:
       server:
         stdio: true
+    chat:
+      client:
+        enabled: false
+    model:
+      embedding:
+        text: google-genai
+
+    google:
+      genai:
+        embedding:
+          api-key: ${GEMINI_API_KEY} # todo: remove if repeating is redundant
+          text:
+            model: gemini-embedding-001
+            dimensions: 3072
+        api-key: ${GEMINI_API_KEY}
+        chat:
+          model: gemini-4-hydrogen
+    openai:
+      base-url: https://api.groq.com/openai/v1
+      api-key: ${GROQ_API_KEY}
+      chat:
+        model: openai/gpt-oss-120b
+        temperature: 0.1
+        replay-reasoning-content: false
 
 logging:
   console:

@@ -4,3 +4,11 @@ spring:
     url: "jdbc:postgresql://localhost:5432/language_mate_test"
     username: "your-postgresql-username"
     password: "your-postgresql-password"
+  ai:
+    google:
+      genai:
+        embedding:
+          api-key: ${GEMINI_API_KEY} # todo: remove if repeating is redundant
+        api-key: ${GEMINI_API_KEY}
+    openai:
+      api-key: ${GROQ_API_KEY}
