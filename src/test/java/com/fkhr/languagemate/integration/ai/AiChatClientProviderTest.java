@@ -11,13 +11,16 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -59,6 +62,8 @@ class AiChatClientProviderTest {
                     "spring.ai.google.genai.chat.model=test-gemini-model",
                     "spring.ai.google.genai.chat.temperature=0.1",
                     "spring.ai.google.genai.chat.replay-reasoning-content=false",
+                    "spring.ai.google.genai.embedding.text.model=test-embedding-model",
+                    "spring.ai.google.genai.embedding.text.dimensions=3072",
                     "spring.ai.openai.base-url=https://api.groq.com/openai/v1",
                     "spring.ai.openai.api-key=test-groq-key",
                     "spring.ai.openai.chat.model=test-groq-model",
@@ -90,6 +95,74 @@ class AiChatClientProviderTest {
     }
 
     @Test
+    void wrapsGeminiChatFailureWithoutExposingProviderDetails() {
+        String fakeCredential = "test-gemini-secret";
+        when(geminiChatModel.call(any(Prompt.class)))
+                .thenThrow(new RuntimeException("401 Unauthorized apiKey=" + fakeCredential));
+
+        AiProviderException exception = assertThrows(AiProviderException.class,
+                () -> complete(provider.clientFor(ChatProvider.GEMINI), "Explain this sentence"));
+
+        assertEquals(AiProviderException.FailureType.REQUEST_FAILED, exception.failureType());
+        assertEquals("Gemini", exception.provider());
+        assertEquals("chat", exception.operation());
+        assertFalse(exception.getMessage().contains(fakeCredential));
+        assertFalse(exception.toString().contains(fakeCredential));
+        assertNull(exception.getCause());
+        verifyNoInteractions(groqChatModel);
+    }
+
+    @Test
+    void wrapsGroqChatFailureWithoutExposingProviderDetails() {
+        String fakeCredential = "test-groq-secret";
+        when(groqChatModel.call(any(Prompt.class)))
+                .thenThrow(new RuntimeException("429 rate limit Authorization=Bearer " + fakeCredential));
+
+        AiProviderException exception = assertThrows(AiProviderException.class,
+                () -> complete(provider.clientFor(ChatProvider.GROQ), "Explain this sentence"));
+
+        assertEquals(AiProviderException.FailureType.REQUEST_FAILED, exception.failureType());
+        assertEquals("Groq", exception.provider());
+        assertEquals("chat", exception.operation());
+        assertFalse(exception.getMessage().contains(fakeCredential));
+        assertFalse(exception.toString().contains(fakeCredential));
+        assertNull(exception.getCause());
+        verifyNoInteractions(geminiChatModel);
+    }
+
+    @Test
+    void rejectsMissingProviderConfigurationWithSafeFailure() {
+        AiProviderException exception = assertThrows(AiProviderException.class,
+                () -> new AiChatClientProvider(new AiProviderProperties(null, null)));
+
+        assertEquals(AiProviderException.FailureType.CONFIGURATION_INVALID, exception.failureType());
+        assertEquals("Gemini", exception.provider());
+        assertEquals("chat", exception.operation());
+        assertFalse(exception.getMessage().contains("null"));
+        assertNull(exception.getCause());
+    }
+
+    @Test
+    void rejectsMissingGroqConfigurationWithSafeFailure() {
+        AiProviderProperties properties = new AiProviderProperties(
+                new AiProviderProperties.Google(
+                        new AiProviderProperties.Genai(
+                                "test-gemini-key",
+                                new AiProviderProperties.Chat("test-gemini-model", 0.1, false),
+                                null)),
+                null);
+
+        AiProviderException exception = assertThrows(AiProviderException.class,
+                () -> new AiChatClientProvider(properties));
+
+        assertEquals(AiProviderException.FailureType.CONFIGURATION_INVALID, exception.failureType());
+        assertEquals("Groq", exception.provider());
+        assertEquals("chat", exception.operation());
+        assertFalse(exception.getMessage().contains("test-gemini-key"));
+        assertNull(exception.getCause());
+    }
+
+    @Test
     void clientSelectedAtRequestStartRemainsBoundToItsModel() {
         ChatResponse geminiResponse = response("Gemini response");
         ChatResponse groqResponse = response("Groq response");
@@ -116,6 +189,8 @@ class AiChatClientProviderTest {
             assertEquals("test-gemini-key", properties.google().genai().apiKey());
             assertEquals("test-gemini-model", properties.google().genai().chat().model());
             assertEquals(0.1, properties.google().genai().chat().temperature());
+            assertEquals("test-embedding-model", properties.google().genai().embedding().text().model());
+            assertEquals(3072, properties.google().genai().embedding().text().dimensions());
             assertEquals("https://api.groq.com/openai/v1", properties.openai().baseUrl());
             assertEquals("test-groq-key", properties.openai().apiKey());
             assertEquals("test-groq-model", properties.openai().chat().model());
@@ -131,6 +206,10 @@ class AiChatClientProviderTest {
             assertNotSame(geminiClient, groqClient);
             assertSame(geminiClient, provider.clientFor(ChatProvider.GEMINI));
             assertSame(groqClient, provider.clientFor(ChatProvider.GROQ));
+
+            EmbeddingModel embeddingModel = context.getBean(EmbeddingModel.class);
+            when(embeddingModel.embed("test embedding")).thenReturn(new float[3072]);
+            assertEquals(3072, context.getBean(AiEmbedding.class).embed("test embedding").length);
         });
     }
 
@@ -141,6 +220,70 @@ class AiChatClientProviderTest {
 
             assertThrows(NullPointerException.class, () -> provider.clientFor(null));
         });
+    }
+
+    @Test
+    void returnsStructuredResponseForValidJson() {
+        when(geminiChatModel.call(any(Prompt.class))).thenReturn(response("""
+                {"word":"Haus","translation":"house"}
+                """));
+
+        StructuredReply result = provider.clientFor(ChatProvider.GEMINI)
+                .prompt()
+                .user("Translate the German word Haus.")
+                .call()
+                .entity(StructuredReply.class);
+
+        assertNotNull(result);
+        assertEquals("Haus", result.word());
+        assertEquals("house", result.translation());
+        verify(geminiChatModel).call(any(Prompt.class));
+        verifyNoInteractions(groqChatModel);
+    }
+
+    @Test
+    void retriesWhenStructuredOutputIsIncompleteAndReturnsCorrectedResult() {
+        when(geminiChatModel.call(any(Prompt.class))).thenReturn(
+                response("{\"word\":\"Haus\"}"),
+                response("{\"word\":\"Haus\",\"translation\":\"house\"}"));
+
+        StructuredReply result = provider.clientFor(ChatProvider.GEMINI)
+                .prompt()
+                .user("Translate the German word Haus.")
+                .call()
+                .entity(StructuredReply.class, spec -> spec.validateSchema());
+
+        assertNotNull(result);
+        assertEquals("Haus", result.word());
+        assertEquals("house", result.translation());
+        verify(geminiChatModel, org.mockito.Mockito.times(2)).call(any(Prompt.class));
+        verifyNoInteractions(groqChatModel);
+    }
+
+    @Test
+    void rejectsMalformedStructuredOutput() {
+        when(geminiChatModel.call(any(Prompt.class))).thenReturn(response("not valid JSON"));
+
+        assertThrows(RuntimeException.class, () -> provider.clientFor(ChatProvider.GEMINI)
+                .prompt()
+                .user("Translate the German word Haus.")
+                .call()
+                .entity(StructuredReply.class));
+
+        verify(geminiChatModel).call(any(Prompt.class));
+    }
+
+    @Test
+    void failsWhenStructuredOutputIsMissing() {
+        when(geminiChatModel.call(any(Prompt.class))).thenReturn(response(""));
+
+        assertThrows(RuntimeException.class, () -> provider.clientFor(ChatProvider.GEMINI)
+                .prompt()
+                .user("Translate the German word Haus.")
+                .call()
+                .entity(StructuredReply.class));
+
+        verify(geminiChatModel).call(any(Prompt.class));
     }
 
     private ChatResponse complete(ChatClient chatClient, String userText) {
@@ -156,8 +299,16 @@ class AiChatClientProviderTest {
                 ChatResponseMetadata.builder().usage(new DefaultUsage(0, 0, 0)).build());
     }
 
+    record StructuredReply(String word, String translation) {
+    }
+
     @Configuration(proxyBeanMethods = false)
-    @Import(AiChatClientProvider.class)
+    @Import({AiChatClientProvider.class, AiEmbedding.class})
     static class AiProviderTestConfiguration {
+
+        @Bean
+        EmbeddingModel embeddingModel() {
+            return mock(EmbeddingModel.class);
+        }
     }
 }

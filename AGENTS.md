@@ -580,6 +580,7 @@ Never claim a task is complete if its acceptance criteria have not been met.
 
 ## 12.7 Testing and User Code Ownership
 
+- Use the Given-When-Then naming convention for test methods: given[Condition]_when[Action]_then[ExpectedResult].
 - Follow practical TDD and BDD principles. Write focused tests that verify expected behavior and acceptance criteria without unnecessary test iterations or explanations.
 - Prefer testing observable behavior over implementation details.
 - Do not modify, replace, or remove user-written code without prior approval.

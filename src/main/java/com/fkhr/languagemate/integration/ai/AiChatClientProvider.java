@@ -3,6 +3,10 @@ package com.fkhr.languagemate.integration.ai;
 import com.fkhr.languagemate.application.settings.SettingsManagement;
 import com.google.genai.Client;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.ChatClientRequest;
+import org.springframework.ai.chat.client.ChatClientResponse;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
@@ -10,6 +14,7 @@ import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
@@ -23,13 +28,12 @@ public class AiChatClientProvider {
 
     @Autowired
     public AiChatClientProvider(AiProviderProperties properties) {
-        this(createGeminiChatModel(properties.google().genai()),
-                createGroqChatModel(properties.openai()));
+        this(createGeminiChatModel(properties), createGroqChatModel(properties));
     }
 
     AiChatClientProvider(ChatModel geminiChatModel, ChatModel groqChatModel) {
-        this.geminiChatClient = ChatClient.builder(geminiChatModel).build();
-        this.groqChatClient = ChatClient.builder(groqChatModel).build();
+        this.geminiChatClient = createChatClient(geminiChatModel, "Gemini");
+        this.groqChatClient = createChatClient(groqChatModel, "Groq");
     }
 
     public ChatClient clientFor(SettingsManagement.ChatProvider provider) {
@@ -39,30 +43,76 @@ public class AiChatClientProvider {
         };
     }
 
-    private static ChatModel createGeminiChatModel(AiProviderProperties.Genai properties) {
-        Client geminiClient = Client.builder()
-                .apiKey(properties.apiKey())
-                .build();
-        return GoogleGenAiChatModel.builder()
-                .genAiClient(geminiClient)
-                .options(GoogleGenAiChatOptions.builder()
-                        .model(properties.chat().model())
-                        .temperature(properties.chat().temperature())
-                        .build())
+    private static ChatClient createChatClient(ChatModel model, String provider) {
+        return ChatClient.builder(model)
+                .defaultAdvisors(new ProviderFailureAdvisor(provider))
                 .build();
     }
 
-    private static ChatModel createGroqChatModel(AiProviderProperties.Openai properties) {
-        AiProviderProperties.Chat chatProperties = properties.chat();
-        return OpenAiChatModel.builder()
-                .options(OpenAiChatOptions.builder()
-                        .baseUrl(properties.baseUrl())
-                        .apiKey(properties.apiKey())
-                        .model(chatProperties.model())
-                        .temperature(chatProperties.temperature())
-                        .replayReasoningContent(chatProperties.replayReasoningContent())
-                        .build())
-                .build();
+    private static ChatModel createGeminiChatModel(AiProviderProperties properties) {
+        try {
+            AiProviderProperties.Genai genai = properties.google().genai();
+            Client geminiClient = Client.builder()
+                    .apiKey(genai.apiKey())
+                    .build();
+            return GoogleGenAiChatModel.builder()
+                    .genAiClient(geminiClient)
+                    .options(GoogleGenAiChatOptions.builder()
+                            .model(genai.chat().model())
+                            .temperature(genai.chat().temperature())
+                            .build())
+                    .build();
+        } catch (RuntimeException exception) {
+            throw AiProviderException.configurationInvalid("Gemini", "chat");
+        }
+    }
+
+    private static ChatModel createGroqChatModel(AiProviderProperties properties) {
+        try {
+            AiProviderProperties.Openai openai = properties.openai();
+            AiProviderProperties.Chat chatProperties = openai.chat();
+            return OpenAiChatModel.builder()
+                    .options(OpenAiChatOptions.builder()
+                            .baseUrl(openai.baseUrl())
+                            .apiKey(openai.apiKey())
+                            .model(chatProperties.model())
+                            .temperature(chatProperties.temperature())
+                            .replayReasoningContent(chatProperties.replayReasoningContent())
+                            .build())
+                    .build();
+        } catch (RuntimeException exception) {
+            throw AiProviderException.configurationInvalid("Groq", "chat");
+        }
+    }
+
+    private static final class ProviderFailureAdvisor implements CallAdvisor {
+
+        private final String provider;
+
+        private ProviderFailureAdvisor(String provider) {
+            this.provider = provider;
+        }
+
+        @Override
+        public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+            try {
+                return chain.nextCall(request);
+            } catch (AiProviderException exception) {
+                throw exception;
+            } catch (RuntimeException exception) {
+                throw AiProviderException.requestFailed(provider, "chat");
+            }
+        }
+
+        @Override
+        public String getName() {
+            return "AI provider failure handler";
+        }
+
+        @Override
+        public int getOrder() {
+            return Ordered.LOWEST_PRECEDENCE - 1;
+        }
     }
 
 }
