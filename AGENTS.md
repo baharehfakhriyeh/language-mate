@@ -578,7 +578,15 @@ Never claim a task is complete if its acceptance criteria have not been met.
 - Report tests that could not be executed and explain why.
 - Report known failures honestly, including unrelated failures.
 
-### 12.7 User Participation and Learning
+## 12.7 Testing and User Code Ownership
+
+- Follow practical TDD and BDD principles. Write focused tests that verify expected behavior and acceptance criteria without unnecessary test iterations or explanations.
+- Prefer testing observable behavior over implementation details.
+- Do not modify, replace, or remove user-written code without prior approval.
+- Before proposing changes to user-written code, explain the identified problem, why a change is necessary, and the proposed modification. Wait for explicit approval.
+- After approval, make only the agreed, necessary changes. Preserve existing code and functionality. Prefer focused modifications over rewriting entire classes or files.
+
+### 12.8 User Participation and Learning
 
 Act as both an implementation assistant and a technical learning partner.
 
