@@ -15,7 +15,7 @@ Implement the AI Provider Integration boundary for Gemini and Groq chat and Gemi
 
 ## P4-T1 — Add provider dependencies and external configuration
 
-**Status:** Not Started
+**Status:** Completed
 
 **Purpose and expected outcome:** Add the Spring AI provider starters and configure chat and embedding models through externalized application properties and environment-provided credentials.
 
@@ -50,7 +50,7 @@ Implement the AI Provider Integration boundary for Gemini and Groq chat and Gemi
 
 ## P4-T2 — Implement provider-aware chat execution
 
-**Status:** Not Started
+**Status:** Completed
 
 **Purpose and expected outcome:** Provide a small application-facing chat operation that uses the provider selected in an immutable request configuration, while isolating Gemini/Groq implementation details.
 
@@ -82,7 +82,7 @@ Implement the AI Provider Integration boundary for Gemini and Groq chat and Gemi
 
 ## P4-T3 — Implement Gemini embedding generation
 
-**Status:** Not Started
+**Status:** Completed
 
 **Purpose and expected outcome:** Expose Gemini embedding generation through the AI integration boundary and maintain the fixed model/dimension contract independently of chat provider settings.
 
@@ -112,7 +112,7 @@ Implement the AI Provider Integration boundary for Gemini and Groq chat and Gemi
 
 ## P4-T4 — Enable structured chat output for workflow callers
 
-**Status:** Not Started
+**Status:** Completed
 
 **Purpose and expected outcome:** Ensure downstream workflows can request structured model output using Spring AI capabilities, without moving workflow schemas or prompts into AI Provider Integration.
 
@@ -141,7 +141,7 @@ Implement the AI Provider Integration boundary for Gemini and Groq chat and Gemi
 
 ## P4-T5 — Standardize provider failures and verify the integration boundary
 
-**Status:** Not Started
+**Status:** Completed
 
 **Purpose and expected outcome:** Ensure downstream callers receive consistent, safe failures and verify the integrated chat and embedding boundary.
 
@@ -191,4 +191,7 @@ The main sequence is **P4-T1 → P4-T2 → P4-T4 → P4-T5**. **P4-T3** depends 
 
 ## Phase completion notes
 
-To be completed together with task statuses at the end of Phase 4, after the user has reviewed and accepted the phase work.
+- Phase 4 tasks P4-T1 through P4-T5 are complete and accepted by the user.
+- Focused AI integration verification passed with `mvn '-Dtest=AiEmbeddingTest,AiChatClientProviderTest' test` (18 tests, no failures or errors).
+- No live Gemini or Groq smoke tests were run; those remain optional and require configured credentials.
+- Standardized provider exceptions intentionally omit the original provider exception as a cause to prevent sensitive provider details from appearing in returned errors or stack traces. This limits low-level diagnostic detail.

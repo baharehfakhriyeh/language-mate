@@ -34,21 +34,50 @@ public class AiEmbeddingTest {
         String input = "This is a test";
         float[] invalidVector = new float[768];
         when(embeddingModel.embed(input)).thenReturn(invalidVector);
-        IllegalStateException exception = assertThrows(IllegalStateException.class, ()->aiEmbedding.embed(input));
+        AiProviderException exception = assertThrows(AiProviderException.class, () -> aiEmbedding.embed(input));
+        assertEquals(AiProviderException.FailureType.INVALID_RESPONSE, exception.failureType());
         assertTrue(exception.getMessage().contains(String.valueOf(EMBEDDING_DIMENSIONS)));
         assertTrue(exception.getMessage().contains("768"));
     }
 
     @Test
-    void givenStringInput_WhenEmbeddingProviderFails_ThenPropagateProviderException(){
+    void givenStringInput_WhenEmbeddingProviderFails_ThenThrowSafeStandardizedException(){
         String input = "This is a test";
-        RuntimeException providerFailure = new RuntimeException("Gemini unavailable");
+        String fakeCredential = "test-gemini-secret";
+        RuntimeException providerFailure = new RuntimeException("401 Unauthorized apiKey=" + fakeCredential);
         when(embeddingModel.embed(input)).thenThrow(providerFailure);
 
-        RuntimeException exception = assertThrows(RuntimeException.class, () -> aiEmbedding.embed(input));
+        AiProviderException exception = assertThrows(AiProviderException.class, () -> aiEmbedding.embed(input));
 
-        assertSame(providerFailure, exception);
+        assertEquals(AiProviderException.FailureType.REQUEST_FAILED, exception.failureType());
+        assertEquals("Gemini", exception.provider());
+        assertEquals("embedding", exception.operation());
+        assertFalse(exception.getMessage().contains(fakeCredential));
+        assertFalse(exception.toString().contains(fakeCredential));
+        assertNull(exception.getCause());
         verify(embeddingModel).embed(input);
+    }
+
+    @Test
+    void givenStringInput_WhenEmbeddingProviderReturnsNoVector_ThenThrowInvalidResponseException(){
+        String input = "This is a test";
+        when(embeddingModel.embed(input)).thenReturn(null);
+
+        AiProviderException exception = assertThrows(AiProviderException.class, () -> aiEmbedding.embed(input));
+
+        assertEquals(AiProviderException.FailureType.INVALID_RESPONSE, exception.failureType());
+        assertTrue(exception.getMessage().contains("vector was missing"));
+    }
+
+    @Test
+    void givenMissingEmbeddingConfiguration_WhenCreatingEmbeddingComponent_ThenThrowSafeConfigurationFailure(){
+        AiProviderException exception = assertThrows(AiProviderException.class,
+                () -> new AiEmbedding(embeddingModel, new AiProviderProperties(null, null)));
+
+        assertEquals(AiProviderException.FailureType.CONFIGURATION_INVALID, exception.failureType());
+        assertEquals("Gemini", exception.provider());
+        assertEquals("embedding", exception.operation());
+        assertNull(exception.getCause());
     }
 
     private AiProviderProperties propertiesWithDimensions(int dimensions) {
