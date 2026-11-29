@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 public class AiEmbeddingTest {
     public static final int EMBEDDING_DIMENSIONS = 3072;
+    public static final String EMBEDDING_MODEL_NAME = "gemini-embedding-001";
     private EmbeddingModel embeddingModel;
     private AiEmbedding aiEmbedding;
 
@@ -27,6 +28,11 @@ public class AiEmbeddingTest {
         when(embeddingModel.embed(input)).thenReturn(expectedResult);
         float[] result = aiEmbedding.embed(input);
         assertArrayEquals(result, expectedResult);
+    }
+
+    @Test
+    void givenConfiguredEmbeddingModel_whenModelNameRequested_thenReturnsConfiguredName() {
+        assertEquals(EMBEDDING_MODEL_NAME, aiEmbedding.modelName());
     }
 
     @Test
@@ -87,7 +93,7 @@ public class AiEmbeddingTest {
                                 null,
                                 null,
                                 new AiProviderProperties.Embedding(
-                                        new AiProviderProperties.EmbeddingText(null, dimensions)))),
+                                        new AiProviderProperties.EmbeddingText(EMBEDDING_MODEL_NAME, dimensions)))),
                 null);
     }
 }
