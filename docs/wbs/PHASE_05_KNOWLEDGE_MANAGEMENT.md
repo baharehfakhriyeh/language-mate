@@ -9,10 +9,15 @@ Provide validated vocabulary and grammar management, with consistent normalized 
 - Phase 2 already provides vocabulary and grammar models, repository interfaces, database adapters, schema constraints, and persistence tests. Reuse these rather than duplicating persistence functionality.
 - Phase 4 provides `AiEmbedding`, which generates Gemini embeddings and checks their configured dimensions.
 - Embeddings must be regenerated only when embedding-relevant content changes. A create or update must fail if its required embedding cannot be generated or persisted.
+- Approved embedding inputs: vocabulary uses `word`, `translations`, and available `article` and `pluralForm`; grammar uses `title` and `explanation`. Other fields are excluded. The vocabulary word type name is not resolved or included.
+- The configured embedding model name is exposed by `AiEmbedding` for persistence metadata.
+- Vocabulary and grammar create/update operations own their transactions for now. This transaction ownership may move to Application Services when that layer is implemented.
 - Semantic-search repository interfaces and adapters are already present, but semantic retrieval belongs to Phase 6. This phase does not repeat or expand that work. Filtered retrieval can use the existing knowledge repositories.
 - Knowledge Management implements and validates domain operations. Application Services coordinates approval before changes that require user approval. Agent and MCP access belong to later phases.
 
 ## P5-T1 — Implement vocabulary management
+
+**Status:** Completed
 
 **Purpose and expected outcome:** Provide vocabulary creation, filtered retrieval, updates, and deletion using the existing model and repository contracts. Enforce vocabulary rules and uniqueness consistently.
 
@@ -42,6 +47,8 @@ Provide validated vocabulary and grammar management, with consistent normalized 
 
 ## P5-T2 — Implement grammar management
 
+**Status:** Completed
+
 **Purpose and expected outcome:** Provide grammar creation, retrieval, updates, and deletion with documented normalization and uniqueness rules.
 
 **Subtasks:**
@@ -67,6 +74,8 @@ Provide validated vocabulary and grammar management, with consistent normalized 
 **Complexity:** Medium.
 
 ## P5-T3 — Keep vocabulary and grammar embeddings consistent
+
+**Status:** Completed
 
 **Purpose and expected outcome:** Generate and persist embeddings as part of vocabulary and grammar create/update operations, so required embedding failures cannot leave partially saved knowledge.
 
@@ -117,4 +126,8 @@ P5-T1 and P5-T2 can be developed independently. P5-T3 depends on the Phase 2 per
 ## Phase completion notes
 
 - WBS accepted by the user on 2026-11-29.
-- Task statuses remain `Not Started` until implementation tasks are assigned and accepted, in accordance with the phase WBS management rules.
+- P5-T1, P5-T2, and P5-T3 were implemented and accepted by the user; Phase 5 is complete.
+- Vocabulary embeddings use the word, translations, and available article and plural form. Grammar embeddings use title and explanation. The same input construction is used for creation and update comparisons; excluded fields do not trigger regeneration.
+- The Gemini embedding model name is exposed through `AiEmbedding` and stored with generated embedding records.
+- `@Transactional` is applied to vocabulary and grammar create/update operations so relational and embedding persistence share a transaction. Application Services may take ownership in a later phase.
+- Verification: focused embedding and knowledge tests passed (26 tests); focused transaction follow-up tests passed (20 tests); full `mvnw test` passed (71 tests, no failures). Seven PostgreSQL integration tests were skipped because the PostgreSQL integration profile was not enabled.

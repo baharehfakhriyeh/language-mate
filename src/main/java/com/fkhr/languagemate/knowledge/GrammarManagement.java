@@ -6,6 +6,7 @@ import com.fkhr.languagemate.knowledge.model.GrammarEmbedding;
 import com.fkhr.languagemate.knowledge.repository.GrammarEmbeddingRepository;
 import com.fkhr.languagemate.knowledge.repository.GrammarRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -27,6 +28,7 @@ public class GrammarManagement {
         this.aiEmbedding = Objects.requireNonNull(aiEmbedding);
     }
 
+    @Transactional
     public Grammar create(Grammar grammar) {
         validate(grammar);
         String normalizedTitle = normalize(grammar.title());
@@ -49,6 +51,7 @@ public class GrammarManagement {
         return saved;
     }
 
+    @Transactional
     public Grammar update(Grammar grammar) {
         validate(grammar);
         if (grammar.id() == null) {

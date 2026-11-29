@@ -1,8 +1,12 @@
 package com.fkhr.languagemate.knowledge;
 
 import com.fkhr.languagemate.knowledge.model.Vocabulary;
+import com.fkhr.languagemate.knowledge.model.VocabularyEmbedding;
+import com.fkhr.languagemate.knowledge.repository.VocabularyEmbeddingRepository;
 import com.fkhr.languagemate.knowledge.repository.VocabularyRepository;
+import com.fkhr.languagemate.integration.ai.AiEmbedding;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -12,15 +16,25 @@ import java.util.Objects;
 public class VocabularyManagement {
 
     private final VocabularyRepository vocabularyRepository;
+    private final VocabularyEmbeddingRepository embeddingRepository;
+    private final AiEmbedding aiEmbedding;
 
-    public VocabularyManagement(VocabularyRepository vocabularyRepository) {
+    public VocabularyManagement(
+            VocabularyRepository vocabularyRepository,
+            VocabularyEmbeddingRepository embeddingRepository,
+            AiEmbedding aiEmbedding) {
         this.vocabularyRepository = Objects.requireNonNull(vocabularyRepository);
+        this.embeddingRepository = Objects.requireNonNull(embeddingRepository);
+        this.aiEmbedding = Objects.requireNonNull(aiEmbedding);
     }
 
+    @Transactional
     public Vocabulary create(Vocabulary vocabulary) {
         validate(vocabulary);
         String normalizedWord = normalize(vocabulary.word());
         ensureUnique(vocabulary, normalizedWord);
+        String embeddingText = embeddingText(vocabulary);
+        float[] embedding = aiEmbedding.embed(embeddingText);
         Instant now = Instant.now();
         Vocabulary toSave = new Vocabulary(
                 null,
@@ -35,9 +49,13 @@ public class VocabularyManagement {
                 vocabulary.examples() == null ? List.of() : List.copyOf(vocabulary.examples()),
                 now,
                 now);
-        return vocabularyRepository.save(toSave);
+        Vocabulary saved = vocabularyRepository.save(toSave);
+        embeddingRepository.save(new VocabularyEmbedding(
+                requirePersistedId(saved), embedding, aiEmbedding.modelName(), Instant.now()));
+        return saved;
     }
 
+    @Transactional
     public Vocabulary update(Vocabulary vocabulary) {
         validate(vocabulary);
         if (vocabulary.id() == null) {
@@ -47,6 +65,10 @@ public class VocabularyManagement {
                 .orElseThrow(() -> new IllegalArgumentException("Vocabulary not found: " + vocabulary.id()));
         String normalizedWord = normalize(vocabulary.word());
         ensureUnique(vocabulary, normalizedWord);
+        String embeddingText = embeddingText(vocabulary);
+        boolean embeddingChanged = !embeddingText.equals(embeddingText(existing));
+        boolean embeddingMissing = embeddingRepository.findByVocabularyId(existing.id()).isEmpty();
+        float[] embedding = embeddingChanged || embeddingMissing ? aiEmbedding.embed(embeddingText) : null;
         Vocabulary toSave = new Vocabulary(
                 existing.id(),
                 vocabulary.languageId(),
@@ -60,7 +82,12 @@ public class VocabularyManagement {
                 vocabulary.examples() == null ? List.of() : List.copyOf(vocabulary.examples()),
                 existing.createdAt(),
                 Instant.now());
-        return vocabularyRepository.save(toSave);
+        Vocabulary saved = vocabularyRepository.save(toSave);
+        if (embedding != null) {
+            embeddingRepository.save(new VocabularyEmbedding(
+                    saved.id(), embedding, aiEmbedding.modelName(), Instant.now()));
+        }
+        return saved;
     }
 
     public List<Vocabulary> findByFilters(int languageId, Long wordTypeId, Long analysisId, Integer lessonNumber) {
@@ -103,5 +130,28 @@ public class VocabularyManagement {
 
     private String normalize(String word) {
         return word == null ? "" : word.trim().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private String embeddingText(Vocabulary vocabulary) {
+        StringBuilder text = new StringBuilder("Word: ").append(vocabulary.word())
+                .append("\nTranslations: ").append(vocabulary.translations().stream()
+                        .filter(this::isNonEmpty)
+                        .collect(java.util.stream.Collectors.joining("; ")));
+        appendOptionalField(text, "Article", vocabulary.article());
+        appendOptionalField(text, "Plural form", vocabulary.pluralForm());
+        return text.toString();
+    }
+
+    private void appendOptionalField(StringBuilder text, String label, String value) {
+        if (isNonEmpty(value)) {
+            text.append('\n').append(label).append(": ").append(value);
+        }
+    }
+
+    private long requirePersistedId(Vocabulary vocabulary) {
+        if (vocabulary.id() == null) {
+            throw new IllegalStateException("Saved vocabulary did not have a generated ID");
+        }
+        return vocabulary.id();
     }
 }

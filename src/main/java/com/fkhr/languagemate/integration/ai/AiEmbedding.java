@@ -9,10 +9,28 @@ import java.util.Objects;
 public class AiEmbedding {
     private final EmbeddingModel embeddingModel;
     private final int expectedEmbeddingDimensions;
+    private final String embeddingModelName;
 
     public AiEmbedding(EmbeddingModel embeddingModel, AiProviderProperties properties) {
         this.embeddingModel = Objects.requireNonNull(embeddingModel, "EmbeddingModel must not be null");
         this.expectedEmbeddingDimensions = expectedEmbeddingDimensions(properties);
+        this.embeddingModelName = embeddingModelName(properties);
+    }
+
+    public String modelName() {
+        return embeddingModelName;
+    }
+
+    private static String embeddingModelName(AiProviderProperties properties) {
+        try {
+            String model = properties.google().genai().embedding().text().model();
+            if (model == null || model.isBlank()) {
+                throw new IllegalArgumentException("Embedding model name must not be blank");
+            }
+            return model;
+        } catch (RuntimeException exception) {
+            throw AiProviderException.configurationInvalid("Gemini", "embedding");
+        }
     }
 
     private static int expectedEmbeddingDimensions(AiProviderProperties properties) {

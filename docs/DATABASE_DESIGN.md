@@ -204,6 +204,53 @@ The embedding is regenerated when embedding-relevant grammar content changes.
 
 Deleting a grammar record also deletes its embedding.
 
+### 5.4.1 and 5.6.1: Embedding Content
+
+Embeddings represent the semantic content of vocabulary and grammar records and are used for semantic retrieval.
+
+#### Vocabulary Embeddings
+
+The embedding input is constructed from the following fields:
+
+- `word`
+- `translations`
+- `article` (when available)
+- `pluralForm` (when available)
+
+The following fields are excluded:
+
+- `wordTypeId`
+- `normalizedWord`
+- `examples`
+- `languageId`
+- `analysisId`
+- Record IDs and timestamps
+
+Optional fields are omitted when they are null or empty. The original `word` value is used rather than `normalizedWord`.
+
+#### Grammar Embeddings
+
+The embedding input is constructed from:
+
+- `title`
+- `explanation`
+
+All other fields are excluded, including `normalizedTitle`, `languageId`, `analysisId`, record IDs, and timestamps.
+
+#### Embedding Regeneration
+
+The same embedding-text construction logic must be used for both creation and update operations.
+
+An embedding must be regenerated only when the resulting embedding input changes. Changes to fields excluded from the embedding input must not trigger regeneration.
+
+#### General Rules
+
+- Embeddings are generated using the configured Gemini embedding model.
+- The embedding model name and configured dimensions are recorded with each persisted embedding.
+- Vocabulary language and other applicable filters are handled through relational data, not by including database identifiers in embedding text.
+- Examples are excluded from vocabulary embeddings. They may be AI-generated and are not considered part of the vocabulary's core semantic representation.
+- Embedding generation and semantic retrieval are separate concerns. Vector similarity search is implemented in the Semantic Knowledge Retrieval component, not in Knowledge Management.
+
 ### 5.7 `document`
 
 Stores metadata for Google Drive documents. Original files remain in Google Drive.

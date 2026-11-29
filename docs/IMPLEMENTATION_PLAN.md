@@ -263,6 +263,7 @@ Vocabulary must have a word type.
 Translations must contain at least one non-empty value. Examples may be empty.
 
 Vocabulary and grammar embedding records must remain consistent with their corresponding relational records.
+Vocabulary and grammar embedding content must follow the field selection and regeneration rules defined in the Database Design document.
 
 Changes that require user approval must not be persisted before approval.
 
