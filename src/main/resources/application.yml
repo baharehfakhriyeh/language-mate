@@ -24,8 +24,8 @@ spring:
       client:
         enabled: false
     model:
-      embedding:
-        text: google-genai
+      embedding: google-genai
+       # text: google-genai
 
     google:
       genai:
@@ -59,3 +59,7 @@ languagemate:
     defaults:
       active-language-id: 1
       active-ai-provider: GEMINI
+  google:
+    drive:
+      credentials-path: ${user.home}/.languagemate/credentials/google-drive-client-secret.json
+      token-directory: ${user.home}/.languagemate/credentials/google-drive-tokens
