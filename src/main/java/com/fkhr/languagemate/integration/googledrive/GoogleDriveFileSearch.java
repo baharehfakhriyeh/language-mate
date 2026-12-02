@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Component
 public class GoogleDriveFileSearch {
@@ -25,6 +26,33 @@ public class GoogleDriveFileSearch {
     public GoogleDriveFileSearch(Drive drive, GoogleDriveProperties properties) {
         this.drive = drive;
         this.properties = properties;
+    }
+
+    public Optional<DriveFileMetadata> findByName(String fileName) throws IOException {
+        if(fileName == null || fileName.isBlank()){
+            throw new IllegalArgumentException("File name must not be blank.");
+        }
+
+        String query = "'" + properties.folderId() +
+                "' in parents and trashed = false and (" +
+                SUPPORTED_FILE_TYPES + ")" +
+                " and name = '" + escapeQueryValue(fileName) + "'";
+
+        FileList result = drive.files()
+                .list()
+                .setQ(query)
+                .setFields(FIELDS)
+                .setPageSize(2)
+                .execute();
+        if(result.getFiles() == null || result.getFiles().isEmpty()){
+            return Optional.empty();
+        }
+        if(result.getFiles().size() > 1){
+            throw new IOException("Multiple files with the exact name '" + fileName
+                    + "' were found in the configured folder.");
+        }
+
+        return Optional.of(toMetadata(result.getFiles().getFirst()));
     }
 
     public List<DriveFileMetadata> search(String searchTerm) throws IOException {
