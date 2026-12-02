@@ -6,6 +6,6 @@ import org.stringtemplate.v4.ST;
 import java.nio.file.Path;
 
 @ConfigurationProperties(prefix = "languagemate.google.drive")
-public record GoogleDriveProperties(Path credentialsPath, Path tokenDirectory) {
+public record GoogleDriveProperties(Path credentialsPath, Path tokenDirectory, String folderId) {
 
 }

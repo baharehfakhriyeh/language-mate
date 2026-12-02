@@ -63,3 +63,5 @@ languagemate:
     drive:
       credentials-path: ${user.home}/.languagemate/credentials/google-drive-client-secret.json
       token-directory: ${user.home}/.languagemate/credentials/google-drive-tokens
+      folder-name: LanguageMate
+      folder-id: ${LANGUAGEMATE_GOOGLE_DRIVE_FOLDER_ID:1MWsqbZvMueWPspRTXwKtXehuC_Jt5VZA}
