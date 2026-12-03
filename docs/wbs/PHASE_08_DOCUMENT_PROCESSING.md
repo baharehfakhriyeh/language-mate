@@ -72,6 +72,8 @@ P8-T1 precedes P8-T2, which precedes P8-T3. Scope selection requires extracted t
 
 **Estimated complexity:** Medium.
 
+**Future improvement note:** The current implementation recognizes a fixed set of lesson-heading labels. In a future enhancement, derive the labels from the user prompt and pass them into scope selection so multilingual heading labels can be supported. Keep lesson metadata numeric and AI orchestration outside Document Processing.
+
 ## P8-T3 — Chunk scoped content with page and lesson metadata
 
 **Purpose and expected outcome:** Divide scoped content into ordered, usable chunks and associate each chunk with available page and lesson metadata, matching the existing document chunk model.
