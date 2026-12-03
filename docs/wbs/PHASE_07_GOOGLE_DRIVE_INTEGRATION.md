@@ -14,7 +14,7 @@ Implement authenticated, read-only access to Google Drive for file search, metad
 
 ## P7-T1 — Authenticate with Google Drive and store OAuth tokens locally
 
-**Status:** Not Started
+**Status:** Completed
 
 **Purpose and expected outcome:** Enable the local application to authorize with Google Drive, retain OAuth tokens outside the repository, refresh access tokens when possible, and report revoked or invalid credentials clearly.
 
@@ -45,6 +45,8 @@ Implement authenticated, read-only access to Google Drive for file search, metad
 
 ## P7-T2 — Search Drive files and retrieve metadata
 
+**Status:** Completed
+
 **Purpose and expected outcome:** Find files from a search query and return the metadata defined by the MCP contract, without downloading content or creating/updating database records.
 
 **Subtasks:**
@@ -69,6 +71,8 @@ Implement authenticated, read-only access to Google Drive for file search, metad
 **Estimated complexity:** Medium.
 
 ## P7-T3 — Download document content through `DocumentSource`
+
+**Status:** Completed
 
 **Purpose and expected outcome:** Let later document-processing work retrieve file content through an abstraction, with Google Drive as its implementation.
 
@@ -109,3 +113,7 @@ P7-T1 is first. P7-T2 and P7-T3 can proceed independently after authentication i
 
 - WBS approved by the user on 2026-11-29.
 - Task outcomes and statuses are to be recorded together at phase end, following `AGENTS.md`.
+- Phase 7 tasks were reviewed by the user and marked completed on 2026-12-02. The implementation review found these follow-up improvements for future work:
+  - Distinguish unsupported Drive file types from missing files when opening a document through `DocumentSource`.
+  - Add focused OAuth tests for token persistence, refresh, revoked authorization, and missing or invalid credentials.
+  - Explicitly protect and verify local OAuth token-file permissions.
