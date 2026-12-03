@@ -33,7 +33,7 @@ public class GrammarManagement {
         validate(grammar);
         String normalizedTitle = normalize(grammar.title());
         ensureUnique(grammar, normalizedTitle);
-        String embeddingText = embeddingText(grammar);
+        String embeddingText = KnowledgeEmbeddingText.forGrammar(grammar.title(), grammar.explanation());
         float[] embedding = aiEmbedding.embed(embeddingText);
         Instant now = Instant.now();
         Grammar toSave = new Grammar(
@@ -61,8 +61,9 @@ public class GrammarManagement {
                 .orElseThrow(() -> new IllegalArgumentException("Grammar not found: " + grammar.id()));
         String normalizedTitle = normalize(grammar.title());
         ensureUnique(grammar, normalizedTitle);
-        String embeddingText = embeddingText(grammar);
-        boolean embeddingChanged = !embeddingText.equals(embeddingText(existing));
+        String embeddingText = KnowledgeEmbeddingText.forGrammar(grammar.title(), grammar.explanation());
+        boolean embeddingChanged = !embeddingText.equals(
+                KnowledgeEmbeddingText.forGrammar(existing.title(), existing.explanation()));
         boolean embeddingMissing = embeddingRepository.findByGrammarId(existing.id()).isEmpty();
         float[] embedding = embeddingChanged || embeddingMissing ? aiEmbedding.embed(embeddingText) : null;
         Grammar toSave = new Grammar(
@@ -113,10 +114,6 @@ public class GrammarManagement {
 
     private String normalize(String title) {
         return title == null ? "" : title.trim().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
-    }
-
-    private String embeddingText(Grammar grammar) {
-        return "Title: %s\nExplanation: %s".formatted(grammar.title(), grammar.explanation());
     }
 
     private long requirePersistedId(Grammar grammar) {

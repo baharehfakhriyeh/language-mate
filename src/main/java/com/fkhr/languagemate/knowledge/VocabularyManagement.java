@@ -33,7 +33,8 @@ public class VocabularyManagement {
         validate(vocabulary);
         String normalizedWord = normalize(vocabulary.word());
         ensureUnique(vocabulary, normalizedWord);
-        String embeddingText = embeddingText(vocabulary);
+        String embeddingText = KnowledgeEmbeddingText.forVocabulary(
+                vocabulary.word(), vocabulary.translations(), vocabulary.article(), vocabulary.pluralForm());
         float[] embedding = aiEmbedding.embed(embeddingText);
         Instant now = Instant.now();
         Vocabulary toSave = new Vocabulary(
@@ -65,8 +66,10 @@ public class VocabularyManagement {
                 .orElseThrow(() -> new IllegalArgumentException("Vocabulary not found: " + vocabulary.id()));
         String normalizedWord = normalize(vocabulary.word());
         ensureUnique(vocabulary, normalizedWord);
-        String embeddingText = embeddingText(vocabulary);
-        boolean embeddingChanged = !embeddingText.equals(embeddingText(existing));
+        String embeddingText = KnowledgeEmbeddingText.forVocabulary(
+                vocabulary.word(), vocabulary.translations(), vocabulary.article(), vocabulary.pluralForm());
+        boolean embeddingChanged = !embeddingText.equals(KnowledgeEmbeddingText.forVocabulary(
+                existing.word(), existing.translations(), existing.article(), existing.pluralForm()));
         boolean embeddingMissing = embeddingRepository.findByVocabularyId(existing.id()).isEmpty();
         float[] embedding = embeddingChanged || embeddingMissing ? aiEmbedding.embed(embeddingText) : null;
         Vocabulary toSave = new Vocabulary(
@@ -130,22 +133,6 @@ public class VocabularyManagement {
 
     private String normalize(String word) {
         return word == null ? "" : word.trim().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
-    }
-
-    private String embeddingText(Vocabulary vocabulary) {
-        StringBuilder text = new StringBuilder("Word: ").append(vocabulary.word())
-                .append("\nTranslations: ").append(vocabulary.translations().stream()
-                        .filter(this::isNonEmpty)
-                        .collect(java.util.stream.Collectors.joining("; ")));
-        appendOptionalField(text, "Article", vocabulary.article());
-        appendOptionalField(text, "Plural form", vocabulary.pluralForm());
-        return text.toString();
-    }
-
-    private void appendOptionalField(StringBuilder text, String label, String value) {
-        if (isNonEmpty(value)) {
-            text.append('\n').append(label).append(": ").append(value);
-        }
     }
 
     private long requirePersistedId(Vocabulary vocabulary) {

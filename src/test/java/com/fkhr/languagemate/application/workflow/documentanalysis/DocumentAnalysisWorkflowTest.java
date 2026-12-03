@@ -4,6 +4,7 @@ import com.fkhr.languagemate.application.settings.RuntimeSettingsSnapshot;
 import com.fkhr.languagemate.application.settings.SettingsManagement.ChatProvider;
 import com.fkhr.languagemate.document.processing.PreparedDocumentChunk;
 import com.fkhr.languagemate.integration.ai.AiChatClientProvider;
+import com.fkhr.languagemate.integration.ai.AiEmbedding;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -43,7 +44,7 @@ class DocumentAnalysisWorkflowTest {
         ChatModel groqModel = mock(ChatModel.class);
         AiChatClientProvider provider = mock(AiChatClientProvider.class);
         when(provider.clientFor(ChatProvider.GEMINI)).thenReturn(ChatClient.builder(geminiModel).build());
-        DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider);
+        DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider, mock(AiEmbedding.class));
 
         DocumentAnalysisWorkflow.StructuredAnalysis result = workflow.analyze(
                 List.of(new PreparedDocumentChunk(0, "Das Haus ist groß.", 3, List.of(2))),
@@ -70,7 +71,7 @@ class DocumentAnalysisWorkflowTest {
         ChatModel groqModel = chatModelWithResponse("{\"vocabulary\":[],\"grammar\":[]}");
         AiChatClientProvider provider = mock(AiChatClientProvider.class);
         when(provider.clientFor(ChatProvider.GROQ)).thenReturn(ChatClient.builder(groqModel).build());
-        DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider);
+        DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider, mock(AiEmbedding.class));
 
         workflow.analyze(List.of(new PreparedDocumentChunk(1, "The learner reads.", null, null)),
                 new RuntimeSettingsSnapshot(2, ChatProvider.GROQ));
@@ -86,7 +87,7 @@ class DocumentAnalysisWorkflowTest {
         AiChatClientProvider provider = mock(AiChatClientProvider.class);
         RuntimeException expected = new IllegalStateException("provider failed");
         when(provider.clientFor(ChatProvider.GEMINI)).thenThrow(expected);
-        DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider);
+        DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider, mock(AiEmbedding.class));
 
         RuntimeException actual = assertThrows(RuntimeException.class,
                 () -> workflow.analyze(List.of(new PreparedDocumentChunk(0, "Text", null, null)),
@@ -98,7 +99,7 @@ class DocumentAnalysisWorkflowTest {
     @Test
     void givenUnsupportedLanguageId_whenAnalyze_thenRejectsBeforeCallingProvider() {
         AiChatClientProvider provider = mock(AiChatClientProvider.class);
-        DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider);
+        DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider, mock(AiEmbedding.class));
 
         assertThrows(IllegalArgumentException.class,
                 () -> workflow.analyze(List.of(), new RuntimeSettingsSnapshot(99, ChatProvider.GEMINI)));

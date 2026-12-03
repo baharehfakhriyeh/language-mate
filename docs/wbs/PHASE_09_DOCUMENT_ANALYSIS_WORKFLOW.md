@@ -21,7 +21,7 @@ P9-T1 precedes P9-T2. P9-T1 obtains structured AI analysis. P9-T2 validates and 
 
 ## P9-T1 — Produce structured vocabulary and grammar analysis
 
-**Status:** Not Started.
+**Status:** Completed.
 
 **Purpose and expected outcome:** Given prepared document chunks, a learning language, and the request's provider configuration snapshot, invoke the selected chat model and return structured vocabulary and grammar candidates.
 
@@ -50,7 +50,7 @@ P9-T1 precedes P9-T2. P9-T1 obtains structured AI analysis. P9-T2 validates and 
 
 ## P9-T2 — Validate analysis and prepare embeddings
 
-**Status:** Not Started.
+**Status:** Completed.
 
 **Purpose and expected outcome:** Validate the AI candidates, generate required Gemini embeddings for vocabulary, grammar, and document chunks, and return a complete prepared analysis result for Application Services.
 
@@ -91,5 +91,11 @@ P9-T1 → P9-T2. The AI prompts, structured-output shape, and handling of uncert
 ## Phase completion notes
 
 - WBS approved by the user on 2026-12-03.
-- Task outcomes and statuses will be recorded together at phase end, following `AGENTS.md`.
+- P9-T1 and P9-T2 were implemented, reviewed, and approved by the user on 2026-12-04; both task statuses are recorded together here at phase end, following `AGENTS.md`.
+- P9-T1 added workflow-owned structured vocabulary and grammar analysis using the request's immutable provider/settings snapshot. Focused tests cover prompt content, structured mapping, provider selection, and provider failure propagation.
+- P9-T2 added candidate validation, word-type-name validation against seeded values, a shared vocabulary/grammar embedding-text builder, and in-memory preparation of vocabulary, grammar, and chunk embeddings. Chunk order and page/lesson metadata are retained. No persistence or approval orchestration was added.
+- Focused workflow and knowledge-management tests passed: 33 tests, 0 failures, 0 errors, 0 skipped. `git diff --check` passed.
+- `mvn -DskipTests package` passed. Full `mvn package` ran 128 tests with 0 failures, 6 errors, and 7 skipped; the errors were Spring Boot integration tests unable to connect to PostgreSQL (`Permission denied: getsockopt`).
+- Prepared vocabulary candidates retain the validated word-type name. Resolving that name to the database-generated word-type ID remains for the later persistence/application phase.
+- Phase 9 is complete. The next roadmap phase is Phase 10 — Approval and Persistence; implementation awaits the user's assignment.
 - The workspace contained uncommitted Phase 8 changes when this WBS was prepared; those files were not modified as part of WBS approval.
