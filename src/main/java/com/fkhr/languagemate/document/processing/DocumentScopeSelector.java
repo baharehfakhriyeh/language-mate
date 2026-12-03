@@ -60,8 +60,15 @@ public class DocumentScopeSelector {
                 activeLesson[0] = Integer.parseInt(heading.group(1));
                 segmentLesson = activeLesson[0];
             }
-            if (!line.isBlank()) {
-                if (!segmentText.isEmpty()) {
+            if (line.isBlank()) {
+                if (!segmentText.isEmpty() && !segmentText.toString().endsWith("\n\n")) {
+                    if (segmentText.charAt(segmentText.length() - 1) != '\n') {
+                        segmentText.append('\n');
+                    }
+                    segmentText.append('\n');
+                }
+            } else {
+                if (!segmentText.isEmpty() && segmentText.charAt(segmentText.length() - 1) != '\n') {
                     segmentText.append('\n');
                 }
                 segmentText.append(line.strip());

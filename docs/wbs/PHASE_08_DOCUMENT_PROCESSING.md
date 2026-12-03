@@ -19,6 +19,8 @@ P8-T1 precedes P8-T2, which precedes P8-T3. Scope selection requires extracted t
 
 ## P8-T1 — Extract and normalize supported document content
 
+**Status:** Completed.
+
 **Purpose and expected outcome:** Extract readable text from text-based PDF, DOCX, and TXT streams, preserving page boundaries when the format provides them. Return a consistent in-memory representation for later scoping.
 
 **Subtasks:**
@@ -45,6 +47,8 @@ P8-T1 precedes P8-T2, which precedes P8-T3. Scope selection requires extracted t
 **Estimated complexity:** Medium.
 
 ## P8-T2 — Select whole-document, lesson, and page-range scopes
+
+**Status:** Completed.
 
 **Purpose and expected outcome:** Select requested content from extracted text, identify numeric lesson associations where reliable, and signal when the requested scope cannot be established without broadening it.
 
@@ -75,6 +79,8 @@ P8-T1 precedes P8-T2, which precedes P8-T3. Scope selection requires extracted t
 **Future improvement note:** The current implementation recognizes a fixed set of lesson-heading labels. In a future enhancement, derive the labels from the user prompt and pass them into scope selection so multilingual heading labels can be supported. Keep lesson metadata numeric and AI orchestration outside Document Processing.
 
 ## P8-T3 — Chunk scoped content with page and lesson metadata
+
+**Status:** Completed.
 
 **Purpose and expected outcome:** Divide scoped content into ordered, usable chunks and associate each chunk with available page and lesson metadata, matching the existing document chunk model.
 
@@ -117,4 +123,9 @@ P8-T1 → P8-T2 → P8-T3. P8-T1 and P8-T2 are suitable for pair programming bec
 ## Phase completion notes
 
 - WBS approved by the user on 2026-12-03.
-- Task outcomes and statuses are to be recorded together at phase end, following `AGENTS.md`.
+- All three tasks were implemented, reviewed, and approved by the user on 2026-12-03; their statuses are recorded together here at phase end, following `AGENTS.md`.
+- P8-T1 added PDF, DOCX, and UTF-8 TXT extraction and normalization, including PDF page text; its focused tests passed.
+- P8-T2 added whole-document, page-range, and lesson scope selection. Recognized lesson labels map to numeric-only lesson metadata. A future improvement is recorded to pass labels derived from the user's prompt into scope selection for multilingual headings.
+- P8-T3 added page/lesson-aware chunking with zero-based document-wide indices, paragraph/sentence/word boundary handling, a 2,500-character target, and up to 250 characters of overlap within a segment.
+- Final default Maven package build passed: 116 tests run, 0 failures, 0 errors, 7 skipped. Focused Phase 8 tests passed.
+- Phase 8 is complete. The next roadmap phase is Phase 9 — Document Analysis Workflow; implementation awaits the user's assignment.
