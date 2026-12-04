@@ -5,6 +5,7 @@ import com.fkhr.languagemate.knowledge.model.Vocabulary;
 import com.fkhr.languagemate.knowledge.model.VocabularyEmbedding;
 import com.fkhr.languagemate.knowledge.repository.VocabularyEmbeddingRepository;
 import com.fkhr.languagemate.knowledge.repository.VocabularyRepository;
+import com.fkhr.languagemate.knowledge.repository.WordTypeRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -25,6 +26,7 @@ class VocabularyManagementTest {
 
     private VocabularyRepository repository;
     private VocabularyEmbeddingRepository embeddingRepository;
+    private WordTypeRepository wordTypeRepository;
     private AiEmbedding aiEmbedding;
     private VocabularyManagement management;
 
@@ -32,8 +34,9 @@ class VocabularyManagementTest {
     void setUp() {
         repository = mock(VocabularyRepository.class);
         embeddingRepository = mock(VocabularyEmbeddingRepository.class);
+        wordTypeRepository = mock(WordTypeRepository.class);
         aiEmbedding = mock(AiEmbedding.class);
-        management = new VocabularyManagement(repository, embeddingRepository, aiEmbedding);
+        management = new VocabularyManagement(repository, embeddingRepository, wordTypeRepository, aiEmbedding);
         when(aiEmbedding.embed(any())).thenReturn(new float[]{0.25f, 0.75f});
         when(aiEmbedding.modelName()).thenReturn("gemini-embedding-001");
     }
@@ -58,6 +61,35 @@ class VocabularyManagementTest {
         assertEquals(11L, embedding.getValue().vocabularyId());
         assertEquals("gemini-embedding-001", embedding.getValue().embeddingModel());
         assertEquals(0.25f, embedding.getValue().embedding()[0]);
+    }
+
+    @Test
+    void givenPreparedVocabulary_whenCreating_thenPersistsPreparedEmbeddingWithoutCallingProvider() {
+        Vocabulary input = vocabulary(null, "  Guten   Tag ", List.of("good day"), List.of("example"), null);
+        when(repository.findByLanguageIdAndNormalizedWordAndWordTypeId(1, "guten tag", 2L))
+                .thenReturn(Optional.empty());
+        when(repository.save(any(Vocabulary.class))).thenAnswer(invocation -> withId(invocation.getArgument(0), 13L));
+
+        Vocabulary saved = management.createWithPreparedEmbedding(
+                input, new float[]{0.25f, 0.75f}, "prepared-model");
+
+        assertEquals("guten tag", saved.normalizedWord());
+        ArgumentCaptor<VocabularyEmbedding> embedding = ArgumentCaptor.forClass(VocabularyEmbedding.class);
+        verify(embeddingRepository).save(embedding.capture());
+        assertEquals(13L, embedding.getValue().vocabularyId());
+        assertEquals("prepared-model", embedding.getValue().embeddingModel());
+        assertEquals(0.75f, embedding.getValue().embedding()[1]);
+        verify(aiEmbedding, never()).embed(any());
+    }
+
+    @Test
+    void givenWordTypeName_whenResolving_thenUsesNormalizedReferenceName() {
+        when(wordTypeRepository.findIdByName("NOUN")).thenReturn(Optional.of(7L));
+
+        long wordTypeId = management.resolveWordTypeId(" noun ");
+
+        assertEquals(7L, wordTypeId);
+        verify(wordTypeRepository).findIdByName("NOUN");
     }
 
     @Test

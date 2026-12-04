@@ -4,12 +4,14 @@ import com.fkhr.languagemate.knowledge.model.Vocabulary;
 import com.fkhr.languagemate.knowledge.model.VocabularyEmbedding;
 import com.fkhr.languagemate.knowledge.repository.VocabularyEmbeddingRepository;
 import com.fkhr.languagemate.knowledge.repository.VocabularyRepository;
+import com.fkhr.languagemate.knowledge.repository.WordTypeRepository;
 import com.fkhr.languagemate.integration.ai.AiEmbedding;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 @Service
@@ -17,14 +19,17 @@ public class VocabularyManagement {
 
     private final VocabularyRepository vocabularyRepository;
     private final VocabularyEmbeddingRepository embeddingRepository;
+    private final WordTypeRepository wordTypeRepository;
     private final AiEmbedding aiEmbedding;
 
     public VocabularyManagement(
             VocabularyRepository vocabularyRepository,
             VocabularyEmbeddingRepository embeddingRepository,
+            WordTypeRepository wordTypeRepository,
             AiEmbedding aiEmbedding) {
         this.vocabularyRepository = Objects.requireNonNull(vocabularyRepository);
         this.embeddingRepository = Objects.requireNonNull(embeddingRepository);
+        this.wordTypeRepository = Objects.requireNonNull(wordTypeRepository);
         this.aiEmbedding = Objects.requireNonNull(aiEmbedding);
     }
 
@@ -36,6 +41,33 @@ public class VocabularyManagement {
         String embeddingText = KnowledgeEmbeddingText.forVocabulary(
                 vocabulary.word(), vocabulary.translations(), vocabulary.article(), vocabulary.pluralForm());
         float[] embedding = aiEmbedding.embed(embeddingText);
+        return saveWithEmbedding(vocabulary, normalizedWord, embedding, aiEmbedding.modelName());
+    }
+
+    /** Saves an already validated analysis candidate without generating its prepared embedding again. */
+    @Transactional
+    public Vocabulary createWithPreparedEmbedding(Vocabulary vocabulary, float[] embedding, String embeddingModel) {
+        validate(vocabulary);
+        validatePreparedEmbedding(embedding, embeddingModel);
+        String normalizedWord = normalize(vocabulary.word());
+        ensureUnique(vocabulary, normalizedWord);
+        return saveWithEmbedding(vocabulary, normalizedWord, embedding, embeddingModel);
+    }
+
+    public long resolveWordTypeId(String wordTypeName) {
+        String normalizedName = wordTypeName == null ? "" : wordTypeName.trim().toUpperCase(Locale.ROOT);
+        if (normalizedName.isEmpty()) {
+            throw new IllegalArgumentException("Word type must not be empty");
+        }
+        return wordTypeRepository.findIdByName(normalizedName)
+                .orElseThrow(() -> new IllegalArgumentException("Unsupported word type: " + normalizedName));
+    }
+
+    private Vocabulary saveWithEmbedding(
+            Vocabulary vocabulary,
+            String normalizedWord,
+            float[] embedding,
+            String embeddingModel) {
         Instant now = Instant.now();
         Vocabulary toSave = new Vocabulary(
                 null,
@@ -52,7 +84,7 @@ public class VocabularyManagement {
                 now);
         Vocabulary saved = vocabularyRepository.save(toSave);
         embeddingRepository.save(new VocabularyEmbedding(
-                requirePersistedId(saved), embedding, aiEmbedding.modelName(), Instant.now()));
+                requirePersistedId(saved), embedding, embeddingModel, Instant.now()));
         return saved;
     }
 
@@ -115,6 +147,15 @@ public class VocabularyManagement {
         if (vocabulary.translations() == null
                 || vocabulary.translations().stream().noneMatch(this::isNonEmpty)) {
             throw new IllegalArgumentException("At least one non-empty translation is required");
+        }
+    }
+
+    private void validatePreparedEmbedding(float[] embedding, String embeddingModel) {
+        if (embedding == null || embedding.length == 0) {
+            throw new IllegalArgumentException("Prepared vocabulary embedding must not be empty");
+        }
+        if (embeddingModel == null || embeddingModel.isBlank()) {
+            throw new IllegalArgumentException("Prepared vocabulary embedding model must not be empty");
         }
     }
 

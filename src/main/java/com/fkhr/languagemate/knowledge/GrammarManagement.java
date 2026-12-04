@@ -35,6 +35,29 @@ public class GrammarManagement {
         ensureUnique(grammar, normalizedTitle);
         String embeddingText = KnowledgeEmbeddingText.forGrammar(grammar.title(), grammar.explanation());
         float[] embedding = aiEmbedding.embed(embeddingText);
+        return saveWithEmbedding(grammar, normalizedTitle, embedding, aiEmbedding.modelName());
+    }
+
+    /** Saves an already prepared grammar embedding without invoking the embedding provider again. */
+    @Transactional
+    public Grammar createWithPreparedEmbedding(Grammar grammar, float[] embedding, String embeddingModel) {
+        validate(grammar);
+        if (embedding == null || embedding.length == 0) {
+            throw new IllegalArgumentException("Prepared grammar embedding must not be empty");
+        }
+        if (embeddingModel == null || embeddingModel.isBlank()) {
+            throw new IllegalArgumentException("Prepared grammar embedding model must not be empty");
+        }
+        String normalizedTitle = normalize(grammar.title());
+        ensureUnique(grammar, normalizedTitle);
+        return saveWithEmbedding(grammar, normalizedTitle, embedding, embeddingModel);
+    }
+
+    private Grammar saveWithEmbedding(
+            Grammar grammar,
+            String normalizedTitle,
+            float[] embedding,
+            String embeddingModel) {
         Instant now = Instant.now();
         Grammar toSave = new Grammar(
                 null,
@@ -47,7 +70,7 @@ public class GrammarManagement {
                 now);
         Grammar saved = grammarRepository.save(toSave);
         embeddingRepository.save(new GrammarEmbedding(
-                requirePersistedId(saved), embedding, aiEmbedding.modelName(), Instant.now()));
+                requirePersistedId(saved), embedding, embeddingModel, Instant.now()));
         return saved;
     }
 

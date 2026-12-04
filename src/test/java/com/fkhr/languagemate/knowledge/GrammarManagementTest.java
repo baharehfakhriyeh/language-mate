@@ -59,6 +59,24 @@ class GrammarManagementTest {
     }
 
     @Test
+    void givenPreparedGrammar_whenCreating_thenPersistsPreparedEmbeddingWithoutCallingProvider() {
+        Grammar input = grammar(null, "  Present   Perfect ", "A tense.", null);
+        when(repository.findByLanguageIdAndNormalizedTitle(1, "present perfect"))
+                .thenReturn(Optional.empty());
+        when(repository.save(any(Grammar.class))).thenAnswer(invocation -> withId(invocation.getArgument(0), 12L));
+
+        Grammar saved = management.createWithPreparedEmbedding(input, new float[]{0.2f, 0.8f}, "prepared-model");
+
+        assertEquals("present perfect", saved.normalizedTitle());
+        ArgumentCaptor<GrammarEmbedding> embedding = ArgumentCaptor.forClass(GrammarEmbedding.class);
+        verify(embeddingRepository).save(embedding.capture());
+        assertEquals(12L, embedding.getValue().grammarId());
+        assertEquals("prepared-model", embedding.getValue().embeddingModel());
+        assertEquals(0.8f, embedding.getValue().embedding()[1]);
+        verify(aiEmbedding, never()).embed(any());
+    }
+
+    @Test
     void givenGrammarWithoutLanguage_whenCreate_thenRejectsWithoutSaving() {
         Grammar input = new Grammar(null, 0, null, "Rule", null, "Explanation", null, null);
 
