@@ -1,0 +1,133 @@
+package com.fkhr.languagemate.agent;
+
+import com.fkhr.languagemate.application.service.DocumentAnalysisApplicationService;
+import com.fkhr.languagemate.application.service.DocumentAnalysisPreparationResult;
+import com.fkhr.languagemate.application.service.DocumentAnalysisRequest;
+import com.fkhr.languagemate.application.service.KnowledgeApplicationService;
+import com.fkhr.languagemate.application.settings.RuntimeSettingsSnapshot;
+import com.fkhr.languagemate.application.settings.SettingsManagement;
+import com.fkhr.languagemate.document.processing.DocumentScopeRequest;
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.support.ToolCallbacks;
+
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.*;
+
+class AgentApplicationToolsTest {
+
+    @Test
+    void givenPageRangeAnalysisToolCall_whenInvoked_thenDelegatesWithRequestSnapshotAndRecordsOutcome() {
+        DocumentAnalysisApplicationService documentService = mock(DocumentAnalysisApplicationService.class);
+        KnowledgeApplicationService knowledgeService = mock(KnowledgeApplicationService.class);
+        AgentRequestService requestService = mock(AgentRequestService.class);
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(2, SettingsManagement.ChatProvider.GROQ);
+        AgentRequestContext context = new AgentRequestContext("Analyse pages two to four", snapshot);
+        DocumentAnalysisPreparationResult preparationResult =
+                DocumentAnalysisPreparationResult.needsClarification("Confirm the requested scope.");
+        AgentResponse clarification = AgentResponse.needsClarification("Confirm the requested scope.");
+        when(documentService.prepare(any(DocumentAnalysisRequest.class), eq(snapshot))).thenReturn(preparationResult);
+        when(requestService.fromDocumentAnalysis(preparationResult)).thenReturn(clarification);
+        AtomicReference<AgentResponse> outcome = new AtomicReference<>();
+        AgentApplicationTools tools = new AgentApplicationTools(
+                documentService, knowledgeService, context, requestService, outcome);
+
+        DocumentAnalysisPreparationResult result = tools.prepareDocumentAnalysis(
+                "Book.pdf", "PAGE_RANGE", 2, 4, null, false);
+
+        assertThat(result).isSameAs(preparationResult);
+        assertThat(outcome.get()).isSameAs(clarification);
+        verify(documentService).prepare(
+                new DocumentAnalysisRequest("Book.pdf", DocumentScopeRequest.pageRange(2, 4), false), snapshot);
+        verifyNoInteractions(knowledgeService);
+    }
+
+    @Test
+    void givenInvalidScopeArguments_whenPreparing_thenDelegatesClarificationRequestWithoutBroadeningScope() {
+        DocumentAnalysisApplicationService documentService = mock(DocumentAnalysisApplicationService.class);
+        KnowledgeApplicationService knowledgeService = mock(KnowledgeApplicationService.class);
+        AgentRequestService requestService = mock(AgentRequestService.class);
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        AgentRequestContext context = new AgentRequestContext("Analyse the selected pages", snapshot);
+        DocumentAnalysisPreparationResult clarification =
+                DocumentAnalysisPreparationResult.needsClarification("Please specify a valid scope.");
+        when(documentService.prepare(any(DocumentAnalysisRequest.class), eq(snapshot))).thenReturn(clarification);
+        AtomicReference<AgentResponse> outcome = new AtomicReference<>();
+        AgentApplicationTools tools = new AgentApplicationTools(
+                documentService, knowledgeService, context, requestService, outcome);
+
+        tools.prepareDocumentAnalysis("Book.pdf", "PAGE_RANGE", null, null, null, false);
+
+        verify(documentService).prepare(
+                new DocumentAnalysisRequest("Book.pdf", null, false), snapshot);
+    }
+
+    @Test
+    void givenConflictingWholeDocumentArguments_whenPreparing_thenDoesNotDropPageFilter() {
+        DocumentAnalysisApplicationService documentService = mock(DocumentAnalysisApplicationService.class);
+        KnowledgeApplicationService knowledgeService = mock(KnowledgeApplicationService.class);
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        AgentRequestContext context = new AgentRequestContext("Analyse the whole book", snapshot);
+        when(documentService.prepare(any(DocumentAnalysisRequest.class), eq(snapshot))).thenReturn(
+                DocumentAnalysisPreparationResult.needsClarification("Please clarify the scope."));
+        AgentApplicationTools tools = new AgentApplicationTools(documentService, knowledgeService,
+                context, mock(AgentRequestService.class), new AtomicReference<>());
+
+        tools.prepareDocumentAnalysis("Book.pdf", "WHOLE_DOCUMENT", 2, 4, null, false);
+
+        verify(documentService).prepare(new DocumentAnalysisRequest("Book.pdf", null, false), snapshot);
+    }
+
+    @Test
+    void givenVocabularyToolCall_whenInvoked_thenUsesRequestLanguageAndDelegatesToApplicationService() {
+        DocumentAnalysisApplicationService documentService = mock(DocumentAnalysisApplicationService.class);
+        KnowledgeApplicationService knowledgeService = mock(KnowledgeApplicationService.class);
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(2, SettingsManagement.ChatProvider.GROQ);
+        AgentApplicationTools tools = new AgentApplicationTools(
+                documentService, knowledgeService,
+                new AgentRequestContext("Find verbs", snapshot), mock(AgentRequestService.class),
+                new AtomicReference<>());
+        when(knowledgeService.findVocabulary(2, 5L, 9L, 3)).thenReturn(List.of());
+
+        assertThat(tools.findVocabulary(5L, 9L, 3)).isEmpty();
+
+        verify(knowledgeService).findVocabulary(2, 5L, 9L, 3);
+        verifyNoInteractions(documentService);
+    }
+
+    @Test
+    void givenLessonAnalysisToolCall_whenInvoked_thenUsesNumericLessonNumbers() {
+        DocumentAnalysisApplicationService documentService = mock(DocumentAnalysisApplicationService.class);
+        KnowledgeApplicationService knowledgeService = mock(KnowledgeApplicationService.class);
+        AgentRequestService requestService = mock(AgentRequestService.class);
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        DocumentAnalysisPreparationResult result =
+                DocumentAnalysisPreparationResult.needsClarification("Missing lesson content.");
+        when(documentService.prepare(any(DocumentAnalysisRequest.class), eq(snapshot))).thenReturn(result);
+        when(requestService.fromDocumentAnalysis(result)).thenReturn(
+                AgentResponse.needsClarification("Missing lesson content."));
+        AgentApplicationTools tools = new AgentApplicationTools(documentService, knowledgeService,
+                new AgentRequestContext("Analyse lessons", snapshot), requestService, new AtomicReference<>());
+
+        tools.prepareDocumentAnalysis("Book.pdf", "LESSONS", null, null, List.of(3, 4), true);
+
+        verify(documentService).prepare(new DocumentAnalysisRequest(
+                "Book.pdf", DocumentScopeRequest.lessons(Set.of(3, 4)), true), snapshot);
+    }
+
+    @Test
+    void givenToolInstance_whenRegistering_thenExposesOnlyTheDocumentAndKnowledgeUseCases() {
+        AgentApplicationTools tools = new AgentApplicationTools(
+                mock(DocumentAnalysisApplicationService.class), mock(KnowledgeApplicationService.class),
+                new AgentRequestContext("search", new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI)),
+                mock(AgentRequestService.class), new AtomicReference<>());
+
+        assertThat(ToolCallbacks.from(tools))
+                .extracting(callback -> callback.getToolDefinition().name())
+                .containsExactlyInAnyOrder("prepare_document_analysis", "find_vocabulary", "find_grammar",
+                        "search_vocabulary", "search_grammar");
+    }
+}

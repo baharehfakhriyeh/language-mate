@@ -1,0 +1,159 @@
+package com.fkhr.languagemate.agent;
+
+import com.fkhr.languagemate.application.service.DocumentAnalysisApplicationService;
+import com.fkhr.languagemate.application.service.DocumentAnalysisPreparationResult;
+import com.fkhr.languagemate.application.service.KnowledgeApplicationService;
+import com.fkhr.languagemate.application.settings.RuntimeSettingsSnapshot;
+import com.fkhr.languagemate.application.settings.SettingsManagement;
+import com.fkhr.languagemate.integration.ai.AiChatClientProvider;
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class LanguageMateAgentTest {
+
+    @Test
+    void givenGroqRequest_whenProcessing_thenUsesSnapshotProviderAndReturnsModelResponse() {
+        AgentRequestService requestService = requestServiceFor(
+                new RuntimeSettingsSnapshot(2, SettingsManagement.ChatProvider.GROQ));
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatClient chatClient = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec requestSpec = mock(ChatClient.ChatClientRequestSpec.class);
+        ChatClient.CallResponseSpec responseSpec = mock(ChatClient.CallResponseSpec.class);
+        when(provider.clientFor(SettingsManagement.ChatProvider.GROQ)).thenReturn(chatClient);
+        when(chatClient.prompt()).thenReturn(requestSpec);
+        when(requestSpec.system(anyString())).thenReturn(requestSpec);
+        when(requestSpec.user("Explain this sentence")).thenReturn(requestSpec);
+        when(requestSpec.tools(any(Object[].class))).thenReturn(requestSpec);
+        when(requestSpec.call()).thenReturn(responseSpec);
+        when(responseSpec.content()).thenReturn("Here is the explanation.");
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), mock(KnowledgeApplicationService.class), requestService);
+
+        AgentResponse response = agent.process(new AgentRequest("Explain this sentence"));
+
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
+        assertThat(response.message()).isEqualTo("Here is the explanation.");
+        verify(provider).clientFor(SettingsManagement.ChatProvider.GROQ);
+        verify(requestSpec).tools(any(Object[].class));
+    }
+
+    @Test
+    void givenModelRequestsTwoTools_whenProcessing_thenSpringAiExecutesBothCallsBeforeFinalResponse() {
+        assertThat(toolCall("find_grammar", "{}").hasToolCalls()).isTrue();
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("find_grammar", "{\"analysisId\":null,\"lessonNumber\":null}"),
+                toolCall("find_grammar", "{\"analysisId\":null,\"lessonNumber\":null}"),
+                message("Found grammar results."));
+        KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
+        when(knowledge.findGrammar(1, null, null)).thenReturn(List.of());
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
+
+        AgentResponse response = agent.process(new AgentRequest("Find my saved grammar"));
+
+        verify(chatModel, times(3)).call(any(Prompt.class));
+        verify(knowledge, times(2)).findGrammar(1, null, null);
+        assertThat(response.outcome()).withFailMessage("Failure was: %s", requestService.failure)
+                .isEqualTo(AgentOutcome.COMPLETED);
+        assertThat(response.message()).isEqualTo("Found grammar results.");
+    }
+
+    @Test
+    void givenAnalysisToolNeedsApproval_whenModelFinishes_thenPreservesApprovalOutcomeAndPendingId() {
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("prepare_document_analysis", """
+                        {"fileName":"Book.pdf","scopeType":"WHOLE_DOCUMENT","confirmRepeat":false}
+                        """),
+                message("I prepared the analysis. Review it and approve with pending-42."));
+        DocumentAnalysisApplicationService documentService = mock(DocumentAnalysisApplicationService.class);
+        when(documentService.prepare(any(), eq(snapshot))).thenReturn(new DocumentAnalysisPreparationResult(
+                DocumentAnalysisPreparationResult.Status.AWAITING_APPROVAL,
+                "Analysis awaits approval.", "pending-42", List.of(), List.of()));
+        LanguageMateAgent agent = new LanguageMateAgent(provider, documentService,
+                mock(KnowledgeApplicationService.class), requestService);
+
+        AgentResponse response = agent.process(new AgentRequest("Analyse Book.pdf"));
+
+        verify(documentService).prepare(any(), eq(snapshot));
+        assertThat(response.outcome()).withFailMessage("Failure was: %s", requestService.failure)
+                .isEqualTo(AgentOutcome.AWAITING_APPROVAL);
+        assertThat(response.pendingAnalysisId()).isEqualTo("pending-42");
+        assertThat(response.message()).contains("Review it and approve");
+    }
+
+    @Test
+    void givenProviderFailure_whenProcessing_thenReturnsFailedOutcome() {
+        AgentRequestService requestService = requestServiceFor(
+                new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI));
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI))
+                .thenThrow(new IllegalStateException("secret configuration detail"));
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), mock(KnowledgeApplicationService.class), requestService);
+
+        AgentResponse response = agent.process(new AgentRequest("Hello"));
+
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.FAILED);
+        assertThat(response.message()).doesNotContain("secret");
+    }
+
+    private CapturingRequestService requestServiceFor(RuntimeSettingsSnapshot snapshot) {
+        SettingsManagement settings = mock(SettingsManagement.class);
+        when(settings.getRuntimeSettingsSnapshot()).thenReturn(snapshot);
+        return new CapturingRequestService(settings);
+    }
+
+    private ChatResponse toolCall(String toolName, String arguments) {
+        AssistantMessage assistantMessage = AssistantMessage.builder()
+                .content("")
+                .toolCalls(List.of(new AssistantMessage.ToolCall("call-1", "function", toolName, arguments)))
+                .build();
+        return new ChatResponse(List.of(new Generation(assistantMessage,
+                ChatGenerationMetadata.builder().finishReason("TOOL_CALLS").build())));
+    }
+
+    private ChatResponse message(String content) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(content))));
+    }
+
+    private static final class CapturingRequestService extends AgentRequestService {
+        private Throwable failure;
+
+        private CapturingRequestService(SettingsManagement settingsManagement) {
+            super(settingsManagement);
+        }
+
+        @Override
+        public AgentResponse failed(Throwable failure) {
+            this.failure = failure;
+            return super.failed(failure);
+        }
+    }
+}

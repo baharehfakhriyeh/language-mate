@@ -10,6 +10,8 @@ Implement one internal Spring AI Agent that interprets natural-language requests
 
 ## P11-T1 — Expose existing application workflows for Agent use
 
+**Status: Completed**
+
 **Purpose and expected outcome:** Provide application-level use cases that internal Agent tools can invoke for capabilities already implemented in earlier phases. This closes the current gap between the business components and the required `@Tool` boundary.
 
 **Subtasks:**
@@ -38,6 +40,8 @@ Implement one internal Spring AI Agent that interprets natural-language requests
 
 ## P11-T2 — Define Agent request, context, and outcome handling
 
+**Status: Completed**
+
 **Purpose and expected outcome:** Give Agent requests a consistent, transient lifecycle and return one of the documented outcomes: `COMPLETED`, `AWAITING_APPROVAL`, `NEEDS_CLARIFICATION`, or `FAILED`.
 
 **Subtasks:**
@@ -64,6 +68,8 @@ Implement one internal Spring AI Agent that interprets natural-language requests
 **Complexity:** Medium.
 
 ## P11-T3 — Implement and register the Spring AI Agent and internal tools
+
+**Status: Completed**
 
 **Purpose and expected outcome:** Enable natural-language requests to select and execute existing application capabilities through Spring AI’s built-in tool-calling cycle.
 
@@ -117,3 +123,12 @@ P11-T3 is the best hands-on pairing point: review the Spring AI `ChatClient` too
 ## Phase 14 verification note
 
 - Verify that document content retrieval uses the Google Drive file ID as the stable source identity, while the filename is used only to select the extraction format. The relevant methods are `GoogleDriveDocumentSource.openStream(String sourceId)`, `DocumentContentExtractor.extract(String sourceId, String sourceName)`, and `DocumentAnalysisApplicationService.prepare(DocumentAnalysisRequest)`. The preparation service resolves the requested name with `GoogleDriveFileSearch.findByName(...)`, then passes `DriveFileMetadata.driveFileId()` and `DriveFileMetadata.name()` separately to the extractor. `GoogleDriveDocumentSourceIntegrationTest.verifyDownload(...)` also verifies downloads using the resolved ID.
+
+## Phase completion notes
+
+- P11-T1 exposed existing document-analysis, read-only knowledge, and semantic-retrieval use cases through Application Services. Duplicate document/scope analysis is detected by Drive file ID and scope; unavailable scope is not silently broadened. The approved knowledge use cases remain read-only pending a defined approval path for writes.
+- P11-T2 added transient request context with a per-request settings snapshot and mapped application outcomes to `COMPLETED`, `AWAITING_APPROVAL`, `NEEDS_CLARIFICATION`, and `FAILED`.
+- P11-T3 registered the single Spring AI Agent and internal tools. Tool calls delegate to Application Services, use the request's provider/language snapshot, support Spring AI's multi-step tool cycle, and preserve approval/clarification outcomes. No conversation history was added.
+- Verification recorded in task completion reports: focused Agent/request/tool tests passed (18 in the final focused run); the Maven package build succeeded. An earlier Phase 11 focused run reported 24 passing tests. The user's reported suite result after P11-T1 was 156 tests, 0 failures, 0 errors, and 9 skipped.
+- The later full-suite run after P11-T3 reported 172 tests, 0 failures, 6 errors, and 9 skipped. All 6 errors were Google Drive integration context failures caused by `AccessDeniedException` for `C:\Users\Bahareh\.languagemate\credentials\google-drive-tokens`; this environment issue remains recorded for follow-up, while focused Phase 11 tests and package build passed.
+- No Phase 11 implementation tasks remain. Phase 12 external MCP tools and Phase 13 textbook RAG remain outside this phase.

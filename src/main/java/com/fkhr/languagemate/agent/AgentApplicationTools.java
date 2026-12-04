@@ -1,0 +1,136 @@
+package com.fkhr.languagemate.agent;
+
+import com.fkhr.languagemate.application.service.DocumentAnalysisApplicationService;
+import com.fkhr.languagemate.application.service.DocumentAnalysisPreparationResult;
+import com.fkhr.languagemate.application.service.DocumentAnalysisRequest;
+import com.fkhr.languagemate.application.service.KnowledgeApplicationService;
+import com.fkhr.languagemate.document.processing.DocumentScopeRequest;
+import com.fkhr.languagemate.knowledge.model.Grammar;
+import com.fkhr.languagemate.knowledge.model.Vocabulary;
+import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+
+/** Per-request Spring AI tools that delegate to application services. */
+public class AgentApplicationTools {
+
+    private final DocumentAnalysisApplicationService documentAnalysisService;
+    private final KnowledgeApplicationService knowledgeService;
+    private final AgentRequestContext requestContext;
+    private final AgentRequestService requestService;
+    private final AtomicReference<AgentResponse> workflowOutcome;
+
+    public AgentApplicationTools(
+            DocumentAnalysisApplicationService documentAnalysisService,
+            KnowledgeApplicationService knowledgeService,
+            AgentRequestContext requestContext,
+            AgentRequestService requestService,
+            AtomicReference<AgentResponse> workflowOutcome) {
+        this.documentAnalysisService = Objects.requireNonNull(documentAnalysisService);
+        this.knowledgeService = Objects.requireNonNull(knowledgeService);
+        this.requestContext = Objects.requireNonNull(requestContext);
+        this.requestService = Objects.requireNonNull(requestService);
+        this.workflowOutcome = Objects.requireNonNull(workflowOutcome);
+    }
+
+    @Tool(
+            name = "prepare_document_analysis",
+            description = "Prepare vocabulary and grammar analysis for a named Google Drive document and explicit "
+                    + "scope. Use the exact scope requested. Set confirmRepeat only after the user confirms a repeated "
+                    + "analysis. The result is pending approval and has not been saved.")
+    public DocumentAnalysisPreparationResult prepareDocumentAnalysis(
+            @ToolParam(description = "Exact Google Drive document name.") String fileName,
+            @ToolParam(description = "Requested scope type: WHOLE_DOCUMENT, PAGE_RANGE, or LESSONS.") String scopeType,
+            @ToolParam(description = "First page for PAGE_RANGE; omit for other scopes.", required = false) Integer pageStart,
+            @ToolParam(description = "Last page for PAGE_RANGE; omit for other scopes.", required = false) Integer pageEnd,
+            @ToolParam(description = "Numeric lesson numbers for LESSONS; omit for other scopes.", required = false)
+                    List<Integer> lessonNumbers,
+            @ToolParam(description = "True only after the user confirms repeating an existing file and scope.",
+                    required = false) Boolean confirmRepeat) {
+        DocumentAnalysisRequest request = new DocumentAnalysisRequest(
+                fileName, toScope(scopeType, pageStart, pageEnd, lessonNumbers), Boolean.TRUE.equals(confirmRepeat));
+        DocumentAnalysisPreparationResult result = documentAnalysisService.prepare(
+                request, requestContext.settings());
+        workflowOutcome.set(requestService.fromDocumentAnalysis(result));
+        return result;
+    }
+
+    @Tool(
+            name = "find_vocabulary",
+            description = "Find saved vocabulary using optional word type, document analysis, and lesson filters in "
+                    + "the request's active learning language.")
+    public List<Vocabulary> findVocabulary(
+            @ToolParam(description = "Optional word type ID filter.", required = false) Long wordTypeId,
+            @ToolParam(description = "Optional document analysis ID filter.", required = false) Long analysisId,
+            @ToolParam(description = "Optional numeric lesson filter.", required = false) Integer lessonNumber) {
+        return knowledgeService.findVocabulary(
+                requestContext.settings().activeLanguageId(), wordTypeId, analysisId, lessonNumber);
+    }
+
+    @Tool(
+            name = "find_grammar",
+            description = "Find saved grammar explanations using optional document analysis and lesson filters in "
+                    + "the request's active learning language.")
+    public List<Grammar> findGrammar(
+            @ToolParam(description = "Optional document analysis ID filter.", required = false) Long analysisId,
+            @ToolParam(description = "Optional numeric lesson filter.", required = false) Integer lessonNumber) {
+        return knowledgeService.findGrammar(
+                requestContext.settings().activeLanguageId(), analysisId, lessonNumber);
+    }
+
+    @Tool(
+            name = "search_vocabulary",
+            description = "Search saved vocabulary by semantic similarity to a non-empty query, optionally filtered "
+                    + "by word type, analysis, and lesson.")
+    public List<Vocabulary> searchVocabulary(
+            @ToolParam(description = "A concise semantic search query.") String query,
+            @ToolParam(description = "Optional word type ID filter.", required = false) Long wordTypeId,
+            @ToolParam(description = "Optional document analysis ID filter.", required = false) Long analysisId,
+            @ToolParam(description = "Optional numeric lesson filter.", required = false) Integer lessonNumber,
+            @ToolParam(description = "Maximum number of matches.") int limit) {
+        return knowledgeService.searchVocabulary(requestContext.settings().activeLanguageId(),
+                query, wordTypeId, analysisId, lessonNumber, limit);
+    }
+
+    @Tool(
+            name = "search_grammar",
+            description = "Search saved grammar explanations by semantic similarity to a non-empty query, "
+                    + "optionally filtered by analysis and lesson.")
+    public List<Grammar> searchGrammar(
+            @ToolParam(description = "A concise semantic search query.") String query,
+            @ToolParam(description = "Optional document analysis ID filter.", required = false) Long analysisId,
+            @ToolParam(description = "Optional numeric lesson filter.", required = false) Integer lessonNumber,
+            @ToolParam(description = "Maximum number of matches.") int limit) {
+        return knowledgeService.searchGrammar(requestContext.settings().activeLanguageId(),
+                query, analysisId, lessonNumber, limit);
+    }
+
+    private DocumentScopeRequest toScope(
+            String scopeType, Integer pageStart, Integer pageEnd, List<Integer> lessonNumbers) {
+        if (scopeType == null) {
+            return null;
+        }
+        return switch (scopeType.trim().toUpperCase(Locale.ROOT)) {
+            case "WHOLE_DOCUMENT" -> pageStart != null || pageEnd != null
+                    || (lessonNumbers != null && !lessonNumbers.isEmpty())
+                    ? null
+                    : DocumentScopeRequest.wholeDocument();
+            case "PAGE_RANGE" -> pageStart == null || pageEnd == null
+                    || pageStart < 1 || pageEnd < pageStart
+                    || (lessonNumbers != null && !lessonNumbers.isEmpty())
+                    ? null
+                    : DocumentScopeRequest.pageRange(pageStart, pageEnd);
+            case "LESSONS" -> pageStart != null || pageEnd != null
+                    || lessonNumbers == null || lessonNumbers.isEmpty()
+                    || lessonNumbers.stream().anyMatch(number -> number == null || number < 1)
+                    ? null
+                    : DocumentScopeRequest.lessons(Set.copyOf(lessonNumbers));
+            default -> null;
+        };
+    }
+}

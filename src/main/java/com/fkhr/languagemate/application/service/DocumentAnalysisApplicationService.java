@@ -2,6 +2,7 @@ package com.fkhr.languagemate.application.service;
 
 import com.fkhr.languagemate.application.pending.PendingAnalysis;
 import com.fkhr.languagemate.application.pending.PendingAnalysisService;
+import com.fkhr.languagemate.application.settings.RuntimeSettingsSnapshot;
 import com.fkhr.languagemate.application.settings.SettingsManagement;
 import com.fkhr.languagemate.application.workflow.documentanalysis.DocumentAnalysisWorkflow;
 import com.fkhr.languagemate.application.workflow.documentanalysis.PreparedDocumentAnalysis;
@@ -51,9 +52,16 @@ public class DocumentAnalysisApplicationService {
     }
 
     public DocumentAnalysisPreparationResult prepare(DocumentAnalysisRequest request) {
+        return prepare(request, settingsManagement.getRuntimeSettingsSnapshot());
+    }
+
+    public DocumentAnalysisPreparationResult prepare(
+            DocumentAnalysisRequest request,
+            RuntimeSettingsSnapshot settingsSnapshot) {
         if (request == null || request.fileName() == null || request.fileName().isBlank()) {
             return DocumentAnalysisPreparationResult.needsClarification("Please specify the document name.");
         }
+        Objects.requireNonNull(settingsSnapshot, "Runtime settings snapshot must not be null");
         DocumentScopeRequest scope = request.scope();
         if (scope == null) {
             return DocumentAnalysisPreparationResult.needsClarification(
@@ -79,7 +87,6 @@ public class DocumentAnalysisApplicationService {
                     "This document and scope have already been analysed. Confirm whether to create another analysis.");
         }
 
-        var settingsSnapshot = settingsManagement.getRuntimeSettingsSnapshot();
         var extracted = contentExtractor.extract(metadata.driveFileId(), metadata.name());
         DocumentScopeSelection selection = scopeSelector.select(extracted, scope);
         if (!selection.available()) {
