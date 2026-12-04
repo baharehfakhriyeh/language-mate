@@ -4,14 +4,12 @@ import com.fkhr.languagemate.integration.googledrive.GoogleDriveCredentialProvid
 import com.google.api.client.auth.oauth2.Credential;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 
 import java.io.IOException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest
-public class GoogleDriveAuthenticationIntegrationTest {
+public class GoogleDriveAuthenticationIntegrationTest extends GoogleDriveIntegrationTest {
     @Autowired
     private GoogleDriveCredentialProvider credentialProvider;
 

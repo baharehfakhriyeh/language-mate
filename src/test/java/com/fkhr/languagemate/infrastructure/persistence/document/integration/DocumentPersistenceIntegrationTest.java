@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(classes = LanguageMateApplication.class)
-@ActiveProfiles({"local", "postgres-test"})
+@ActiveProfiles("test")
 @EnabledIfSystemProperty(named = "languagemate.postgres.integration", matches = "true")
 class DocumentPersistenceIntegrationTest {
 

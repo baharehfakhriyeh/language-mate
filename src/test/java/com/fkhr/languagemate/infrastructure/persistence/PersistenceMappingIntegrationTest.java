@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 @SpringBootTest(classes = LanguageMateApplication.class)
 @Transactional
-@ActiveProfiles({"local", "postgres-test"})
+@ActiveProfiles("test")
 @EnabledIfSystemProperty(named = "languagemate.postgres.integration", matches = "true")
 class PersistenceMappingIntegrationTest {
 

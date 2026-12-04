@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/language_mate_test}
+    username: ${TEST_DB_USERNAME:fkhr}
+    password: ${TEST_DB_PASSWORD:fkhr}
+    hikari:
+      connection-init-sql: SET search_path TO languagemate_test, public
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    schemas: languagemate_test
+    default-schema: languagemate_test
+    create-schemas: true
+  ai:
+    mcp:
+      server:
+        stdio: false
+
+languagemate:
+  google:
+    drive:
+      credentials-path: ${user.home}/.languagemate/credentials/google-drive-client-secret.json
+      token-directory: ${user.home}/.languagemate/credentials/google-drive-tokens
+      folder-id: ${LANGUAGEMATE_GOOGLE_DRIVE_FOLDER_ID:1MWsqbZvMueWPspRTXwKtXehuC_Jt5VZA}

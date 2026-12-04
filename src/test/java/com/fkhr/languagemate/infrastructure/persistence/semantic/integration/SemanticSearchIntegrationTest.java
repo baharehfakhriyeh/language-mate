@@ -31,7 +31,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @SpringBootTest(classes = LanguageMateApplication.class)
-@ActiveProfiles({"local", "postgres-test"})
+@ActiveProfiles("test")
 @EnabledIfSystemProperty(named = "languagemate.postgres.integration", matches = "true")
 class SemanticSearchIntegrationTest {
 

@@ -21,7 +21,7 @@ P10-T1 implements pending state and guarded lifecycle operations. P10-T2 uses th
 
 ## P10-T1 — Manage pending analysis lifecycle
 
-**Status:** Not Started.
+**Status:** Completed.
 
 **Purpose and expected outcome:** Keep prepared analyses in memory until approval or rejection. Provide unique temporary IDs and concurrency-safe lifecycle operations, including retry after an approval failure.
 
@@ -51,7 +51,7 @@ P10-T1 implements pending state and guarded lifecycle operations. P10-T2 uses th
 
 ## P10-T2 — Persist approved analysis atomically
 
-**Status:** Not Started.
+**Status:** Completed.
 
 **Purpose and expected outcome:** Save document metadata, analysis, chunks, vocabulary, grammar, and prepared embeddings as one approved operation. Return the database-generated `analysisId`; on failure, roll back all database writes and leave the pending item retryable.
 
@@ -91,4 +91,7 @@ P10-T1 implements pending state and guarded lifecycle operations. P10-T2 uses th
 ## Phase completion notes
 
 - WBS approved by the user on 2026-12-04.
-- Task statuses remain `Not Started`. Implementation outcomes and status changes will be recorded together at phase end after the user has reviewed and accepted the implementation.
+- P10-T1 implementation and its focused lifecycle/concurrency unit tests are complete and accepted.
+- P10-T2 implementation, unit tests, and PostgreSQL integration tests for successful persistence and rollback with pending-item restoration are complete and accepted.
+- Verification: The Maven `postgres-integration` profile completed successfully with 148 tests, 0 failures, 0 errors, and 0 skipped. PostgreSQL integration tests and the Flyway migration test ran successfully.
+- Phase 10 has no remaining WBS tasks and is complete.
