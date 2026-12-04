@@ -1,13 +1,17 @@
 package com.fkhr.languagemate.document.management;
 
 import com.fkhr.languagemate.document.management.model.Document;
+import com.fkhr.languagemate.document.management.model.DocumentAnalysis;
 import com.fkhr.languagemate.document.management.repository.DocumentAnalysisRepository;
 import com.fkhr.languagemate.document.management.repository.DocumentChunkRepository;
 import com.fkhr.languagemate.document.management.repository.DocumentRepository;
+import com.fkhr.languagemate.document.processing.DocumentScopeRequest;
 import com.fkhr.languagemate.integration.googledrive.DriveFileMetadata;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
+import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -64,5 +68,38 @@ class DocumentManagementTest {
                 () -> management.findOrCreate(new DriveFileMetadata(" ", "Name", "text/plain", null, null)));
 
         verify(documents, never()).save(any());
+    }
+
+    @Test
+    void givenMatchingSavedScope_whenCheckingDuplicate_thenReturnsTrue() {
+        DocumentRepository documents = mock(DocumentRepository.class);
+        DocumentAnalysisRepository analyses = mock(DocumentAnalysisRepository.class);
+        when(documents.findByDriveFileId("drive-14"))
+                .thenReturn(Optional.of(new Document(14L, "drive-14", "Book", "application/pdf", null, null, null)));
+        when(analyses.findByDocumentId(14L)).thenReturn(List.of(
+                new DocumentAnalysis(4L, 14L, 2, 4, List.of(), false, null)));
+        DocumentManagement management = new DocumentManagement(
+                documents, analyses, mock(DocumentChunkRepository.class));
+
+        boolean duplicate = management.hasAnalysisForScope("drive-14", DocumentScopeRequest.pageRange(2, 4));
+
+        assertEquals(true, duplicate);
+    }
+
+    @Test
+    void givenDifferentLessonScope_whenCheckingDuplicate_thenReturnsFalse() {
+        DocumentRepository documents = mock(DocumentRepository.class);
+        DocumentAnalysisRepository analyses = mock(DocumentAnalysisRepository.class);
+        when(documents.findByDriveFileId("drive-14"))
+                .thenReturn(Optional.of(new Document(14L, "drive-14", "Book", "application/pdf", null, null, null)));
+        when(analyses.findByDocumentId(14L)).thenReturn(List.of(
+                new DocumentAnalysis(4L, 14L, null, null, List.of(2, 3), false, null)));
+        DocumentManagement management = new DocumentManagement(
+                documents, analyses, mock(DocumentChunkRepository.class));
+
+        boolean duplicate = management.hasAnalysisForScope(
+                "drive-14", DocumentScopeRequest.lessons(Set.of(2, 4)));
+
+        assertEquals(false, duplicate);
     }
 }

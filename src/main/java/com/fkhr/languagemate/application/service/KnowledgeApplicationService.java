@@ -1,0 +1,54 @@
+package com.fkhr.languagemate.application.service;
+
+import com.fkhr.languagemate.application.settings.SettingsManagement;
+import com.fkhr.languagemate.knowledge.GrammarManagement;
+import com.fkhr.languagemate.knowledge.VocabularyManagement;
+import com.fkhr.languagemate.knowledge.model.Grammar;
+import com.fkhr.languagemate.knowledge.model.Vocabulary;
+import com.fkhr.languagemate.semantic.SemanticKnowledgeRetrieval;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Objects;
+
+/** Read-only application use cases for saved vocabulary and grammar. */
+@Service
+public class KnowledgeApplicationService {
+
+    private final SettingsManagement settingsManagement;
+    private final VocabularyManagement vocabularyManagement;
+    private final GrammarManagement grammarManagement;
+    private final SemanticKnowledgeRetrieval semanticRetrieval;
+
+    public KnowledgeApplicationService(
+            SettingsManagement settingsManagement,
+            VocabularyManagement vocabularyManagement,
+            GrammarManagement grammarManagement,
+            SemanticKnowledgeRetrieval semanticRetrieval) {
+        this.settingsManagement = Objects.requireNonNull(settingsManagement);
+        this.vocabularyManagement = Objects.requireNonNull(vocabularyManagement);
+        this.grammarManagement = Objects.requireNonNull(grammarManagement);
+        this.semanticRetrieval = Objects.requireNonNull(semanticRetrieval);
+    }
+
+    public List<Vocabulary> findVocabulary(Long wordTypeId, Long analysisId, Integer lessonNumber) {
+        return vocabularyManagement.findByFilters(
+                settingsManagement.getActiveLanguageId(), wordTypeId, analysisId, lessonNumber);
+    }
+
+    public List<Grammar> findGrammar(Long analysisId, Integer lessonNumber) {
+        return grammarManagement.findByFilters(
+                settingsManagement.getActiveLanguageId(), analysisId, lessonNumber);
+    }
+
+    public List<Vocabulary> searchVocabulary(
+            String query, Long wordTypeId, Long analysisId, Integer lessonNumber, int limit) {
+        return semanticRetrieval.searchVocabulary(query, settingsManagement.getActiveLanguageId(),
+                wordTypeId, analysisId, lessonNumber, limit);
+    }
+
+    public List<Grammar> searchGrammar(String query, Long analysisId, Integer lessonNumber, int limit) {
+        return semanticRetrieval.searchGrammar(query, settingsManagement.getActiveLanguageId(),
+                analysisId, lessonNumber, limit);
+    }
+}

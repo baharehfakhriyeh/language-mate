@@ -30,6 +30,18 @@ class DocumentContentExtractorTest {
     }
 
     @Test
+    void givenStableSourceIdAndFileName_whenExtracting_thenOpensByIdAndUsesNameForFormat() {
+        DocumentContentExtractor extractor = new DocumentContentExtractor(sourceId -> {
+            assertThat(sourceId).isEqualTo("drive-file-42");
+            return new ByteArrayInputStream("Hallo".getBytes(StandardCharsets.UTF_8));
+        });
+
+        ExtractedDocument result = extractor.extract("drive-file-42", "lesson.txt");
+
+        assertThat(result.text()).isEqualTo("Hallo");
+    }
+
+    @Test
     void givenDocxFile_whenExtracting_thenReturnsParagraphTextWithoutPageMetadata()
             throws Exception {
         byte[] content;

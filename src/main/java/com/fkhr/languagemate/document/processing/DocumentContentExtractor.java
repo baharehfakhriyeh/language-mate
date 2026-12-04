@@ -26,8 +26,13 @@ public class DocumentContentExtractor {
     }
 
     public ExtractedDocument extract(String sourceName) {
+        return extract(sourceName, sourceName);
+    }
+
+    /** Extracts the named format from a source addressed by its stable identifier. */
+    public ExtractedDocument extract(String sourceId, String sourceName) {
         Format format = Format.from(sourceName);
-        try (InputStream input = documentSource.openStream(sourceName)) {
+        try (InputStream input = documentSource.openStream(sourceId)) {
             byte[] content = input.readAllBytes();
             return switch (format) {
                 case PDF -> extractPdf(content);

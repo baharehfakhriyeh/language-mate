@@ -3,6 +3,7 @@ package com.fkhr.languagemate.document.management;
 import com.fkhr.languagemate.document.management.model.Document;
 import com.fkhr.languagemate.document.management.model.DocumentAnalysis;
 import com.fkhr.languagemate.document.management.model.DocumentChunk;
+import com.fkhr.languagemate.document.processing.DocumentScopeRequest;
 import com.fkhr.languagemate.document.management.repository.DocumentAnalysisRepository;
 import com.fkhr.languagemate.document.management.repository.DocumentChunkRepository;
 import com.fkhr.languagemate.document.management.repository.DocumentRepository;
@@ -48,6 +49,29 @@ public class DocumentManagement {
 
     public DocumentAnalysis saveAnalysis(DocumentAnalysis analysis) {
         return analysisRepository.save(Objects.requireNonNull(analysis));
+    }
+
+    public boolean hasAnalysisForScope(String driveFileId, DocumentScopeRequest scope) {
+        Objects.requireNonNull(scope, "Document scope must not be null");
+        return documentRepository.findByDriveFileId(Objects.requireNonNull(driveFileId))
+                .map(document -> analysisRepository.findByDocumentId(document.id()).stream()
+                        .anyMatch(analysis -> matchesScope(analysis, scope)))
+                .orElse(false);
+    }
+
+    private boolean matchesScope(DocumentAnalysis analysis, DocumentScopeRequest scope) {
+        return switch (scope.type()) {
+            case WHOLE_DOCUMENT -> analysis.wholeDocument();
+            case PAGE_RANGE -> !analysis.wholeDocument()
+                    && Objects.equals(analysis.pageStart(), scope.pageStart())
+                    && Objects.equals(analysis.pageEnd(), scope.pageEnd());
+            case LESSONS -> !analysis.wholeDocument()
+                    && analysis.pageStart() == null
+                    && analysis.pageEnd() == null
+                    && analysis.lessonNumbers() != null
+                    && analysis.lessonNumbers().stream().sorted().toList()
+                    .equals(scope.lessonNumbers().stream().sorted().toList());
+        };
     }
 
     public List<DocumentChunk> saveChunks(Collection<DocumentChunk> chunks) {

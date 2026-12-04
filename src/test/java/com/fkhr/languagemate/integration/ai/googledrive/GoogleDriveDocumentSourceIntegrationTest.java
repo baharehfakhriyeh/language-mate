@@ -1,6 +1,7 @@
 package com.fkhr.languagemate.integration.ai.googledrive;
 
 import com.fkhr.languagemate.document.processing.DocumentSource;
+import com.fkhr.languagemate.integration.googledrive.GoogleDriveFileSearch;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -12,6 +13,9 @@ class GoogleDriveDocumentSourceIntegrationTest extends GoogleDriveIntegrationTes
 
     @Autowired
     private DocumentSource documentSource;
+
+    @Autowired
+    private GoogleDriveFileSearch fileSearch;
 
     @Test
     void givenPdfFile_WhenDownload_ThenReturnContent() throws Exception {
@@ -29,7 +33,8 @@ class GoogleDriveDocumentSourceIntegrationTest extends GoogleDriveIntegrationTes
     }
 
     private void verifyDownload(String fileName) throws Exception {
-        try (InputStream inputStream = documentSource.openStream(fileName)) {
+        String fileId = fileSearch.findByName(fileName).orElseThrow().driveFileId();
+        try (InputStream inputStream = documentSource.openStream(fileId)) {
             byte[] content = inputStream.readAllBytes();
 
             assertThat(content).isNotEmpty();
