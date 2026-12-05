@@ -158,10 +158,15 @@ Add the following entry to Claude Code's MCP configuration. Replace the API key 
 
 After saving the configuration, restart or reload Claude Code's MCP servers and confirm that LanguageMate connects and lists its tools. The same local prerequisites above apply, including the Google Drive OAuth client file if you use Drive-backed tools.
 
-### Manual connection check
+### Manual MCP interaction checks
 
-1. Reconnect the configured server and confirm ChatGPT Desktop reports a successful connection. If it fails, report the exact client error and relevant log output with secrets removed.
-2. Inspect the server's available tools. It should list `process_request`, `get_document_metadata`, `approve_analysis`, `reject_analysis`, `get_settings`, `change_active_language`, and `change_active_ai_provider`. Report the discovered names or any discovery error.
+Use Claude Code or ChatGPT Desktop after the server connects and lists its tools. Do not include credentials or sensitive document contents in prompts or reports.
+
+1. **Agent request:** Call `process_request` with a request that needs clarification (for example, ask it to analyze a document without naming the document or scope). If the required AI/Drive services are configured, optionally test a request that prepares an analysis for approval; stop before approving it unless you intend to persist it. Report the outcome, response, whether a `pendingAnalysisId` was returned, and any error.
+2. **Direct operation:** Call `get_settings`. If checking document metadata, provide the exact full filename, including its extension; a partial value such as `German` should return no documents. If a valid pending analysis is available, call `approve_analysis` or `reject_analysis` with its `pendingAnalysisId`. Report the operation and outcome; if no pending analysis is available, say so rather than creating data just for this check.
+3. **Failure behavior:** Call `reject_analysis` with a clearly nonexistent ID such as `missing-test-id`. Expect a clear not-found/validation response without a stack trace or sensitive details. Report the response text and whether it exposed internal details.
+
+For any failure, include the exact client error and relevant LanguageMate log output with secrets removed. Manual interaction results are not considered verified until reported.
 
 ## Project Status
 

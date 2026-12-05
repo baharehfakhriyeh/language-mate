@@ -38,7 +38,7 @@ class McpOutputSchemaTest {
         LanguageMateMcpTools tools = new LanguageMateMcpTools(agent, metadata, approval, settings);
 
         when(agent.process(any())).thenReturn(AgentResponse.completed("Done."), AgentResponse.failed("hidden"));
-        when(metadata.search("Book")).thenReturn(List.of(
+        when(metadata.findByExactName("Book.pdf")).thenReturn(List.of(
                 new DriveFileMetadata("file-1", "Book.pdf", "application/pdf", "https://drive/file-1", null)));
         when(approval.approve("pending-1")).thenReturn(new AnalysisApprovalResult(22, 2, 1, 3));
         when(settings.getSettings()).thenReturn(new SettingsView(1, "de", "German", "GEMINI"));

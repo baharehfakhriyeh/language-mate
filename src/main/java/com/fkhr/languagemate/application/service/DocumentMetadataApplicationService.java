@@ -8,7 +8,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
 
-/** Exposes Google Drive document metadata search as an application use case. */
+/** Exposes exact Google Drive document metadata lookup as an application use case. */
 @Service
 public class DocumentMetadataApplicationService {
 
@@ -18,14 +18,14 @@ public class DocumentMetadataApplicationService {
         this.fileSearch = Objects.requireNonNull(fileSearch);
     }
 
-    public List<DriveFileMetadata> search(String query) {
-        if (query == null || query.isBlank()) {
-            throw new IllegalArgumentException("Document search query must not be blank.");
+    public List<DriveFileMetadata> findByExactName(String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            throw new IllegalArgumentException("Document filename must not be blank.");
         }
         try {
-            return fileSearch.search(query);
+            return fileSearch.findByName(fileName).map(List::of).orElseGet(List::of);
         } catch (IOException exception) {
-            throw new IllegalStateException("Google Drive document search failed.", exception);
+            throw new IllegalStateException("Google Drive exact-name lookup failed.", exception);
         }
     }
 }

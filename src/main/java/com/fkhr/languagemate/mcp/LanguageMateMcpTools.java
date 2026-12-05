@@ -52,15 +52,15 @@ public class LanguageMateMcpTools {
     }
 
     @McpTool(name = "get_document_metadata",
-            description = "Search Google Drive for supported documents and return their metadata.",
+            description = "Get metadata for a supported Google Drive document by its exact full filename, including extension.",
             generateOutputSchema = true)
     public DocumentMetadataResponse getDocumentMetadata(
-            @McpToolParam(description = "Document name or search criteria") String query) {
+            @McpToolParam(description = "Exact full document filename, including extension") String query) {
         if (query == null || query.isBlank()) {
-            return DocumentMetadataResponse.failure("VALIDATION_ERROR", "Document search query must not be blank.");
+            return DocumentMetadataResponse.failure("VALIDATION_ERROR", "Document filename must not be blank.");
         }
         try {
-            List<DocumentMetadata> documents = documentMetadataService.search(query).stream()
+            List<DocumentMetadata> documents = documentMetadataService.findByExactName(query).stream()
                     .map(DocumentMetadata::from)
                     .toList();
             return DocumentMetadataResponse.success(documents);

@@ -16,6 +16,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -55,15 +56,26 @@ class LanguageMateMcpToolsTest {
     }
 
     @Test
-    void givenMetadataQuery_whenInvoked_thenReturnsMetadataFromApplicationService() {
+    void givenExactFilename_whenInvoked_thenReturnsMetadataFromApplicationService() {
         DocumentMetadataApplicationService metadataService = mock(DocumentMetadataApplicationService.class);
-        when(metadataService.search("Book")).thenReturn(List.of(
+        when(metadataService.findByExactName("Book.pdf")).thenReturn(List.of(
                 new DriveFileMetadata("id-1", "Book.pdf", "application/pdf", "link", 42L)));
         LanguageMateMcpTools tools = tools(mock(LanguageMateAgent.class), metadataService,
                 mock(AnalysisApprovalService.class), mock(SettingsApplicationService.class));
 
-        assertThat(tools.getDocumentMetadata("Book").documents()).containsExactly(
+        assertThat(tools.getDocumentMetadata("Book.pdf").documents()).containsExactly(
                 new LanguageMateMcpTools.DocumentMetadata("id-1", "Book.pdf", "application/pdf", "link", 42L));
+    }
+
+    @Test
+    void givenPartialFilename_whenInvoked_thenDoesNotSelectSimilarDocument() {
+        DocumentMetadataApplicationService metadataService = mock(DocumentMetadataApplicationService.class);
+        when(metadataService.findByExactName("German")).thenReturn(List.of());
+        LanguageMateMcpTools tools = tools(mock(LanguageMateAgent.class), metadataService,
+                mock(AnalysisApprovalService.class), mock(SettingsApplicationService.class));
+
+        assertThat(tools.getDocumentMetadata("German").documents()).isEmpty();
+        verify(metadataService).findByExactName("German");
     }
 
     @Test
@@ -123,6 +135,52 @@ class LanguageMateMcpToolsTest {
                 mock(SettingsApplicationService.class));
 
         assertThat(tools.getDocumentMetadata(" ").errorCode()).isEqualTo("VALIDATION_ERROR");
+    }
+
+    @Test
+    void givenMetadataSearchFailure_whenInvoked_thenDoesNotExposeExceptionDetails() {
+        DocumentMetadataApplicationService metadataService = mock(DocumentMetadataApplicationService.class);
+        when(metadataService.findByExactName("Book.pdf"))
+                .thenThrow(new IllegalStateException("secret provider response"));
+        LanguageMateMcpTools tools = tools(mock(LanguageMateAgent.class), metadataService,
+                mock(AnalysisApprovalService.class), mock(SettingsApplicationService.class));
+
+        LanguageMateMcpTools.DocumentMetadataResponse response = tools.getDocumentMetadata("Book.pdf");
+
+        assertThat(response.status()).isEqualTo("FAILED");
+        assertThat(response.errorCode()).isEqualTo("EXTERNAL_INTEGRATION_ERROR");
+        assertThat(response.message()).doesNotContain("secret provider response");
+    }
+
+    @Test
+    void givenApprovalPersistenceFailure_whenInvoked_thenReturnsSanitizedFailure() {
+        AnalysisApprovalService approvalService = mock(AnalysisApprovalService.class);
+        when(approvalService.approve("pending-1")).thenThrow(new IllegalStateException("database password detail"));
+        LanguageMateMcpTools tools = tools(mock(LanguageMateAgent.class),
+                mock(DocumentMetadataApplicationService.class), approvalService,
+                mock(SettingsApplicationService.class));
+
+        LanguageMateMcpTools.ApprovalResponse response = tools.approveAnalysis("pending-1");
+
+        assertThat(response.status()).isEqualTo("FAILED");
+        assertThat(response.errorCode()).isEqualTo("CONFLICT_OR_PERSISTENCE_ERROR");
+        assertThat(response.message()).doesNotContain("database password detail");
+    }
+
+    @Test
+    void givenUnknownPendingAnalysis_whenRejecting_thenReturnsNotFoundWithoutStackTrace() {
+        AnalysisApprovalService approvalService = mock(AnalysisApprovalService.class);
+        doThrow(new IllegalArgumentException("Pending analysis not found: missing-id"))
+                .when(approvalService).reject("missing-id");
+        LanguageMateMcpTools tools = tools(mock(LanguageMateAgent.class),
+                mock(DocumentMetadataApplicationService.class), approvalService,
+                mock(SettingsApplicationService.class));
+
+        LanguageMateMcpTools.OperationResponse response = tools.rejectAnalysis("missing-id");
+
+        assertThat(response.status()).isEqualTo("FAILED");
+        assertThat(response.errorCode()).isEqualTo("NOT_FOUND_OR_INVALID");
+        assertThat(response.message()).contains("Pending analysis not found").doesNotContain("at ");
     }
 
     private LanguageMateMcpTools tools(

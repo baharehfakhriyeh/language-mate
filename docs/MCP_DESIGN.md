@@ -187,13 +187,13 @@ Retrieves metadata for documents stored in Google Drive without downloading or e
 
 | Parameter | Type   | Required | Description                      |
 | --------- | ------ | -------- | -------------------------------- |
-| `query`   | string | Yes      | Document name or search criteria |
+| `query`   | string | Yes      | Exact full document filename, including its extension |
 
 Example:
 
 ```json
 {
-  "query": "German textbook"
+  "query": "German textbook.docx"
 }
 ```
 
@@ -201,14 +201,14 @@ Example:
 
 1. MCP Interface receives the request.
 2. Application Services invokes Google Drive Integration.
-3. Google Drive Integration searches for matching files and retrieves their metadata.
+3. Google Drive Integration looks up the exact full filename among supported files and retrieves its metadata. Partial names do not match.
 4. Application Services returns the result.
 
 This operation does not invoke the AI Agent.
 
 **Output**
 
-For each matching document, return the available metadata:
+For the exact matching document, return the available metadata. Return an empty document list when no exact filename match exists.
 
 | Field         | Type   | Description                      |
 | ------------- | ------ | -------------------------------- |
