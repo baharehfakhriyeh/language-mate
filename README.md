@@ -108,6 +108,61 @@ Users can select the active chat AI provider through application settings. Gemin
 
 API credentials are supplied through local configuration or environment variables and must not be committed to version control.
 
+## Run as an MCP STDIO server
+
+LanguageMate uses Spring AI MCP over STDIO. The default configuration enables STDIO, disables the Spring Boot banner, and sends application logs to `%USERPROFILE%/.languagemate/logs/language-mate.log` so protocol output on standard output remains available to the MCP client.
+
+### Prepare the local environment
+
+- Build the runnable JAR from the project directory with `mvn -DskipTests package`.
+- Set `GEMINI_API_KEY` and `GROQ_API_KEY` in the environment inherited by the MCP client. The Gemini key is also used for embeddings.
+- Configure PostgreSQL at the URL and credentials in `src/main/resources/application.yml` (or provide local overrides).
+- Place the Google Drive OAuth client file at `%USERPROFILE%/.languagemate/credentials/google-drive-client-secret.json`; the application stores OAuth tokens in the adjacent `google-drive-tokens` directory.
+- Ensure the configured Google Drive folder ID is correct, using `LANGUAGEMATE_GOOGLE_DRIVE_FOLDER_ID` to override the default.
+
+### Configure ChatGPT Desktop
+
+In ChatGPT Desktop's MCP server settings, add a local server with:
+
+- **Command:** `java`
+- **Arguments:** `-jar`, followed by the absolute path to `target/language-mate-0.0.1-SNAPSHOT.jar`
+- **Environment:** `GEMINI_API_KEY`, `GROQ_API_KEY`, and optionally `LANGUAGEMATE_GOOGLE_DRIVE_FOLDER_ID`
+- **Working directory:** the project directory (only needed if using a relative JAR path)
+
+Restart or reconnect the server after saving its settings. Keep standard output reserved for MCP communication; diagnostic logs are written to the LanguageMate log file. Never include API keys or OAuth secrets in logs or reports.
+
+### Configure Claude Code
+
+Add the following entry to Claude Code's MCP configuration. Replace the API key placeholders with valid keys; keep the real values in your local configuration and do not commit them. Set the PostgreSQL username and password to the credentials for your local database.
+
+```json
+{
+  "mcpServers": {
+    "languagemate": {
+      "command": "java",
+      "args": [
+        "-jar",
+        "D:\\JavaPrj\\Fkhr-WS\\language-mate\\target\\language-mate-0.0.1-SNAPSHOT.jar"
+      ],
+      "env": {
+        "SPRING_DATASOURCE_URL": "jdbc:postgresql://localhost:5432/language_mate_test",
+        "SPRING_DATASOURCE_USERNAME": "<your-postgres-username>",
+        "SPRING_DATASOURCE_PASSWORD": "<your-postgres-password>",
+        "GEMINI_API_KEY": "<your-gemini-api-key>",
+        "GROQ_API_KEY": "<your-groq-api-key>"
+      }
+    }
+  }
+}
+```
+
+After saving the configuration, restart or reload Claude Code's MCP servers and confirm that LanguageMate connects and lists its tools. The same local prerequisites above apply, including the Google Drive OAuth client file if you use Drive-backed tools.
+
+### Manual connection check
+
+1. Reconnect the configured server and confirm ChatGPT Desktop reports a successful connection. If it fails, report the exact client error and relevant log output with secrets removed.
+2. Inspect the server's available tools. It should list `process_request`, `get_document_metadata`, `approve_analysis`, `reject_analysis`, `get_settings`, `change_active_language`, and `change_active_ai_provider`. Report the discovered names or any discovery error.
+
 ## Project Status
 
 The project is in the architecture and documentation phase. Implementation will follow the documented architecture, requirements, database design, and development plan.

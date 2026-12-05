@@ -1,9 +1,12 @@
 package com.fkhr.languagemate.agent;
 
 import java.util.Objects;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import org.jspecify.annotations.Nullable;
 
 /** User-facing outcome returned after handling one Agent request. */
-public record AgentResponse(AgentOutcome outcome, String message, String pendingAnalysisId) {
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record AgentResponse(AgentOutcome outcome, String message, @Nullable String pendingAnalysisId) {
 
     public AgentResponse {
         Objects.requireNonNull(outcome, "Agent outcome must not be null");

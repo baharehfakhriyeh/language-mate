@@ -1,10 +1,9 @@
-server:
-  port: 9091
 spring:
   application:
     name: language-mate
   main:
     banner-mode: off
+    web-application-type: none
   profiles:
     default: local
   jpa:

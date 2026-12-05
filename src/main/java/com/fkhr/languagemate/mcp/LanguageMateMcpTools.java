@@ -12,6 +12,8 @@ import com.fkhr.languagemate.integration.googledrive.DriveFileMetadata;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Objects;
@@ -147,15 +149,18 @@ public class LanguageMateMcpTools {
     }
 
     //todo: move records to dto package if possible.
-    public record DocumentMetadata(String driveFileId, String name, String mimeType, String webViewLink, Long fileSize) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record DocumentMetadata(String driveFileId, String name, String mimeType, String webViewLink,
+                                  @Nullable Long fileSize) {
         private static DocumentMetadata from(DriveFileMetadata metadata) {
             return new DocumentMetadata(metadata.driveFileId(), metadata.name(), metadata.mimeType(),
                     metadata.webViewLink(), metadata.fileSize());
         }
     }
 
-    public record DocumentMetadataResponse(String status, List<DocumentMetadata> documents, String errorCode,
-                                           String message) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record DocumentMetadataResponse(String status, List<DocumentMetadata> documents,
+                                           @Nullable String errorCode, @Nullable String message) {
         private static DocumentMetadataResponse success(List<DocumentMetadata> documents) {
             return new DocumentMetadataResponse("SUCCESS", documents, null, null);
         }
@@ -164,8 +169,10 @@ public class LanguageMateMcpTools {
         }
     }
 
-    public record ApprovalResponse(String status, Long analysisId, int savedChunkCount, int savedVocabularyCount,
-                                   int savedGrammarCount, String errorCode, String message) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ApprovalResponse(String status, @Nullable Long analysisId, int savedChunkCount,
+                                   int savedVocabularyCount, int savedGrammarCount, @Nullable String errorCode,
+                                   @Nullable String message) {
         private static ApprovalResponse success(AnalysisApprovalResult result) {
             return new ApprovalResponse("SUCCESS", result.analysisId(), result.savedChunkCount(),
                     result.savedVocabularyCount(), result.savedGrammarCount(), null, null);
@@ -175,7 +182,8 @@ public class LanguageMateMcpTools {
         }
     }
 
-    public record OperationResponse(String status, String message, String errorCode) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record OperationResponse(String status, String message, @Nullable String errorCode) {
         private static OperationResponse success(String message) {
             return new OperationResponse("SUCCESS", message, null);
         }
@@ -184,15 +192,17 @@ public class LanguageMateMcpTools {
         }
     }
 
-    public record SettingsResponse(String status, int activeLanguageId, String activeLanguageCode,
-                                   String activeLanguageName, String activeAiProvider, String errorCode,
-                                   String message) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record SettingsResponse(String status, @Nullable Integer activeLanguageId,
+                                   @Nullable String activeLanguageCode, @Nullable String activeLanguageName,
+                                   @Nullable String activeAiProvider, @Nullable String errorCode,
+                                   @Nullable String message) {
         private static SettingsResponse success(SettingsView settings) {
             return new SettingsResponse("SUCCESS", settings.activeLanguageId(), settings.activeLanguageCode(),
                     settings.activeLanguageName(), settings.activeAiProvider(), null, null);
         }
         private static SettingsResponse failure(String code, String message) {
-            return new SettingsResponse("FAILED", 0, null, null, null, code, message);
+            return new SettingsResponse("FAILED", null, null, null, null, code, message);
         }
     }
 }
