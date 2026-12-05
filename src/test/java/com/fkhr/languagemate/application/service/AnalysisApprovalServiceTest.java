@@ -52,6 +52,20 @@ class AnalysisApprovalServiceTest {
                 pendingService.find(pending.id()).orElseThrow().state());
     }
 
+    @Test
+    void givenPendingAnalysis_whenRejecting_thenRemovesItWithoutPersisting() {
+        PendingAnalysisService pendingService = new PendingAnalysisService();
+        PendingAnalysis pending = pendingService.register(
+                document(), DocumentScopeRequest.wholeDocument(), preparedAnalysis());
+        ApprovedAnalysisPersistence persistence = mock(ApprovedAnalysisPersistence.class);
+        AnalysisApprovalService service = new AnalysisApprovalService(pendingService, persistence);
+
+        service.reject(pending.id());
+
+        assertTrue(pendingService.find(pending.id()).isEmpty());
+        org.mockito.Mockito.verifyNoInteractions(persistence);
+    }
+
     private DriveFileMetadata document() {
         return new DriveFileMetadata("drive-1", "German.txt", "text/plain", null, 100L);
     }

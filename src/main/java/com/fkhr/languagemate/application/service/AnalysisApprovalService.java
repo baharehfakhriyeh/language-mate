@@ -35,4 +35,9 @@ public class AnalysisApprovalService {
             throw persistenceFailure;
         }
     }
+
+    public void reject(String pendingAnalysisId) {
+        pendingAnalysisService.claimForRejection(pendingAnalysisId);
+        pendingAnalysisService.completeRejection(pendingAnalysisId);
+    }
 }

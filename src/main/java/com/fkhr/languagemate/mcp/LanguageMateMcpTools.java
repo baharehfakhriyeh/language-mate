@@ -1,0 +1,198 @@
+package com.fkhr.languagemate.mcp;
+
+import com.fkhr.languagemate.agent.AgentRequest;
+import com.fkhr.languagemate.agent.AgentResponse;
+import com.fkhr.languagemate.agent.LanguageMateAgent;
+import com.fkhr.languagemate.application.service.AnalysisApprovalResult;
+import com.fkhr.languagemate.application.service.AnalysisApprovalService;
+import com.fkhr.languagemate.application.service.DocumentMetadataApplicationService;
+import com.fkhr.languagemate.application.service.SettingsApplicationService;
+import com.fkhr.languagemate.application.service.SettingsApplicationService.SettingsView;
+import com.fkhr.languagemate.integration.googledrive.DriveFileMetadata;
+import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Objects;
+
+/** External MCP operations. This boundary validates inputs and delegates to application use cases. */
+@Component
+public class LanguageMateMcpTools {
+
+    private static final String GENERIC_FAILURE = "The operation could not be completed. Please try again.";
+
+    private final LanguageMateAgent agent;
+    private final DocumentMetadataApplicationService documentMetadataService;
+    private final AnalysisApprovalService analysisApprovalService;
+    private final SettingsApplicationService settingsService;
+
+    public LanguageMateMcpTools(
+            LanguageMateAgent agent,
+            DocumentMetadataApplicationService documentMetadataService,
+            AnalysisApprovalService analysisApprovalService,
+            SettingsApplicationService settingsService) {
+        this.agent = Objects.requireNonNull(agent);
+        this.documentMetadataService = Objects.requireNonNull(documentMetadataService);
+        this.analysisApprovalService = Objects.requireNonNull(analysisApprovalService);
+        this.settingsService = Objects.requireNonNull(settingsService);
+    }
+
+    @McpTool(name = "process_request", description = "Send a natural-language request to LanguageMate.",
+            generateOutputSchema = true)
+    public AgentResponse processRequest(
+            @McpToolParam(description = "Natural-language user request") String request) {
+        AgentResponse response = agent.process(new AgentRequest(request));
+        if (response.outcome() == com.fkhr.languagemate.agent.AgentOutcome.FAILED) {
+            return AgentResponse.failed(GENERIC_FAILURE);
+        }
+        return response;
+    }
+
+    @McpTool(name = "get_document_metadata",
+            description = "Search Google Drive for supported documents and return their metadata.",
+            generateOutputSchema = true)
+    public DocumentMetadataResponse getDocumentMetadata(
+            @McpToolParam(description = "Document name or search criteria") String query) {
+        if (query == null || query.isBlank()) {
+            return DocumentMetadataResponse.failure("VALIDATION_ERROR", "Document search query must not be blank.");
+        }
+        try {
+            List<DocumentMetadata> documents = documentMetadataService.search(query).stream()
+                    .map(DocumentMetadata::from)
+                    .toList();
+            return DocumentMetadataResponse.success(documents);
+        } catch (IllegalArgumentException exception) {
+            return DocumentMetadataResponse.failure("VALIDATION_ERROR", safeMessage(exception));
+        } catch (RuntimeException exception) {
+            return DocumentMetadataResponse.failure("EXTERNAL_INTEGRATION_ERROR", GENERIC_FAILURE);
+        }
+    }
+
+    @McpTool(name = "approve_analysis", description = "Approve and persist a pending document analysis.",
+            generateOutputSchema = true)
+    public ApprovalResponse approveAnalysis(
+            @McpToolParam(description = "Identifier of the pending analysis") String pendingAnalysisId) {
+        if (pendingAnalysisId == null || pendingAnalysisId.isBlank()) {
+            return ApprovalResponse.failure("VALIDATION_ERROR", "Pending analysis ID must not be blank.");
+        }
+        try {
+            AnalysisApprovalResult result = analysisApprovalService.approve(pendingAnalysisId);
+            return ApprovalResponse.success(result);
+        } catch (IllegalArgumentException exception) {
+            return ApprovalResponse.failure("NOT_FOUND_OR_INVALID", safeMessage(exception));
+        } catch (IllegalStateException exception) {
+            return ApprovalResponse.failure("CONFLICT_OR_PERSISTENCE_ERROR", GENERIC_FAILURE);
+        } catch (RuntimeException exception) {
+            return ApprovalResponse.failure("PERSISTENCE_ERROR", GENERIC_FAILURE);
+        }
+    }
+
+    @McpTool(name = "reject_analysis", description = "Reject a pending document analysis without saving it.",
+            generateOutputSchema = true)
+    public OperationResponse rejectAnalysis(
+            @McpToolParam(description = "Identifier of the pending analysis") String pendingAnalysisId) {
+        if (pendingAnalysisId == null || pendingAnalysisId.isBlank()) {
+            return OperationResponse.failure("VALIDATION_ERROR", "Pending analysis ID must not be blank.");
+        }
+        try {
+            analysisApprovalService.reject(pendingAnalysisId);
+            return OperationResponse.success("Pending analysis rejected.");
+        } catch (IllegalArgumentException exception) {
+            return OperationResponse.failure("NOT_FOUND_OR_INVALID", safeMessage(exception));
+        } catch (RuntimeException exception) {
+            return OperationResponse.failure("CONFLICT_OR_PROCESSING_ERROR", GENERIC_FAILURE);
+        }
+    }
+
+    @McpTool(name = "get_settings", description = "Get the active learning language and chat provider.",
+            generateOutputSchema = true)
+    public SettingsResponse getSettings() {
+        try {
+            return SettingsResponse.success(settingsService.getSettings());
+        } catch (RuntimeException exception) {
+            return SettingsResponse.failure("SETTINGS_ERROR", GENERIC_FAILURE);
+        }
+    }
+
+    @McpTool(name = "change_active_language", description = "Change the active learning language.",
+            generateOutputSchema = true)
+    public SettingsResponse changeActiveLanguage(
+            @McpToolParam(description = "Supported language ID: 1 for German or 2 for English") int languageId) {
+        try {
+            return SettingsResponse.success(settingsService.changeActiveLanguage(languageId));
+        } catch (IllegalArgumentException exception) {
+            return SettingsResponse.failure("VALIDATION_ERROR", safeMessage(exception));
+        } catch (RuntimeException exception) {
+            return SettingsResponse.failure("PERSISTENCE_ERROR", GENERIC_FAILURE);
+        }
+    }
+
+    @McpTool(name = "change_active_ai_provider",
+            description = "Change the active chat provider for subsequent AI requests.", generateOutputSchema = true)
+    public SettingsResponse changeActiveAiProvider(
+            @McpToolParam(description = "Chat provider name: GEMINI or GROQ") String provider) {
+        try {
+            return SettingsResponse.success(settingsService.changeActiveAiProvider(provider));
+        } catch (IllegalArgumentException exception) {
+            return SettingsResponse.failure("VALIDATION_ERROR", safeMessage(exception));
+        } catch (RuntimeException exception) {
+            return SettingsResponse.failure("PERSISTENCE_ERROR", GENERIC_FAILURE);
+        }
+    }
+
+    private static String safeMessage(IllegalArgumentException exception) {
+        return exception.getMessage() == null || exception.getMessage().isBlank()
+                ? "The supplied value is invalid." : exception.getMessage();
+    }
+
+    //todo: move records to dto package if possible.
+    public record DocumentMetadata(String driveFileId, String name, String mimeType, String webViewLink, Long fileSize) {
+        private static DocumentMetadata from(DriveFileMetadata metadata) {
+            return new DocumentMetadata(metadata.driveFileId(), metadata.name(), metadata.mimeType(),
+                    metadata.webViewLink(), metadata.fileSize());
+        }
+    }
+
+    public record DocumentMetadataResponse(String status, List<DocumentMetadata> documents, String errorCode,
+                                           String message) {
+        private static DocumentMetadataResponse success(List<DocumentMetadata> documents) {
+            return new DocumentMetadataResponse("SUCCESS", documents, null, null);
+        }
+        private static DocumentMetadataResponse failure(String code, String message) {
+            return new DocumentMetadataResponse("FAILED", List.of(), code, message);
+        }
+    }
+
+    public record ApprovalResponse(String status, Long analysisId, int savedChunkCount, int savedVocabularyCount,
+                                   int savedGrammarCount, String errorCode, String message) {
+        private static ApprovalResponse success(AnalysisApprovalResult result) {
+            return new ApprovalResponse("SUCCESS", result.analysisId(), result.savedChunkCount(),
+                    result.savedVocabularyCount(), result.savedGrammarCount(), null, null);
+        }
+        private static ApprovalResponse failure(String code, String message) {
+            return new ApprovalResponse("FAILED", null, 0, 0, 0, code, message);
+        }
+    }
+
+    public record OperationResponse(String status, String message, String errorCode) {
+        private static OperationResponse success(String message) {
+            return new OperationResponse("SUCCESS", message, null);
+        }
+        private static OperationResponse failure(String code, String message) {
+            return new OperationResponse("FAILED", message, code);
+        }
+    }
+
+    public record SettingsResponse(String status, int activeLanguageId, String activeLanguageCode,
+                                   String activeLanguageName, String activeAiProvider, String errorCode,
+                                   String message) {
+        private static SettingsResponse success(SettingsView settings) {
+            return new SettingsResponse("SUCCESS", settings.activeLanguageId(), settings.activeLanguageCode(),
+                    settings.activeLanguageName(), settings.activeAiProvider(), null, null);
+        }
+        private static SettingsResponse failure(String code, String message) {
+            return new SettingsResponse("FAILED", 0, null, null, null, code, message);
+        }
+    }
+}
