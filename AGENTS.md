@@ -6,7 +6,7 @@
 
 LanguageMate is a local-first, single-user AI-powered language-learning application.
 
-It connects to ChatGPT Desktop through an MCP server using STDIO. It supports document analysis, vocabulary and grammar management, semantic knowledge retrieval, language-learning questions, and learning material generation.
+It exposes an MCP server over Streamable HTTP on loopback for local clients. It supports document analysis, vocabulary and grammar management, semantic knowledge retrieval, language-learning questions, and learning material generation.
 
 Original learning documents remain in Google Drive. LanguageMate stores document metadata and approved learning data in PostgreSQL.
 
@@ -20,7 +20,7 @@ The MVP is a modular monolith implemented as one Spring Boot application and one
 - Maven
 - PostgreSQL with pgvector
 - Flyway
-- MCP over STDIO
+- MCP Streamable HTTP
 - Google Drive API with OAuth2
 - Gemini and Groq for chat
 - Gemini for embeddings
@@ -430,7 +430,7 @@ Each request uses an immutable configuration snapshot.
 
 ## 10. MCP Interface
 
-Use MCP over STDIO.
+Use MCP Streamable HTTP at the default `/mcp` endpoint. Keep local development bound to loopback and validate Host and browser Origin values. Remote deployments require appropriate authentication, authorization, and TLS.
 
 External MCP tools:
 

@@ -28,7 +28,7 @@ The application must:
 
 The MVP is designed for one user running LanguageMate locally.
 
-The initial client is ChatGPT Desktop, connected through MCP over STDIO.
+The application exposes an MCP Streamable HTTP endpoint bound to loopback for local MCP clients.
 
 Multi-user access, remote hosting, and a separate web interface are outside the MVP scope.
 
@@ -196,7 +196,9 @@ These workflows are coordinated by the AI Agent using application tools and rele
 
 ### FR-12: MCP Interface
 
-The application must expose its capabilities through MCP over STDIO.
+The application must expose its capabilities through MCP Streamable HTTP at the default `/mcp` endpoint.
+
+For local operation, the HTTP server must bind to loopback and reject non-loopback Host values and non-local browser Origin values. Remote deployment requires an appropriate authentication, authorization, and TLS boundary.
 
 The MCP interface must support direct application operations and agent-driven requests.
 
@@ -270,7 +272,7 @@ The application must use:
 - PostgreSQL.
 - pgvector.
 - Maven.
-- MCP over STDIO.
+- MCP Streamable HTTP over a loopback-only local endpoint.
 
 ### NFR-03: Data Persistence
 
@@ -318,7 +320,7 @@ Conversation history is not persisted in the MVP.
 
 - The application must be runnable locally.
 - PostgreSQL and pgvector must be the primary persistence infrastructure.
-- The application must communicate with ChatGPT Desktop through local MCP STDIO integration.
+- The application must communicate with MCP clients through its local Streamable HTTP endpoint.
 - Original learning documents must remain in Google Drive.
 
 ## 6. MVP Constraints and Out of Scope

@@ -13,15 +13,15 @@ It describes:
 - How approval workflows are handled.
 - The distinction between MCP tools and internal Spring AI tools.
 
-The initial MCP client is ChatGPT Desktop. The application must remain independent of any specific MCP client.
+The application must remain independent of any specific MCP client.
 
 ## 2. MCP Architecture
 
 ### 2.1 Transport
 
-The MVP uses **MCP over STDIO**.
+The MVP uses **MCP Streamable HTTP** at the default `/mcp` endpoint. The server binds to `127.0.0.1` for local use.
 
-LanguageMate runs as a local Java 25 Spring Boot application. An MCP client launches the application and communicates with it through standard input and output.
+LanguageMate runs as a local Java 25 Spring Boot web application. The user starts the application, and an MCP client connects to `http://127.0.0.1:8080/mcp`.
 
 MCP is an external interface to the application. Business logic must not depend on MCP-specific classes or protocols.
 
@@ -537,7 +537,8 @@ Internal exceptions, credentials, stack traces, and sensitive provider details m
 
 ## 8. Security Considerations
 
-- MCP STDIO is the initial local interaction mechanism.
+- The Streamable HTTP endpoint is restricted to loopback. Requests with non-loopback Host values or non-local browser Origin values are rejected.
+- The local endpoint does not authenticate local processes. Do not expose it remotely without adding appropriate authentication, authorization, and TLS.
 - Google Drive credentials must not be returned through MCP tools.
 - AI provider API keys must not be exposed in tool responses.
 - Tool inputs must be validated before application operations execute.

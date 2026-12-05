@@ -9,18 +9,18 @@ import java.io.IOException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class McpStdioConfigurationTest {
+class McpStreamableHttpConfigurationTest {
 
     @Test
-    void givenDefaultApplicationConfiguration_whenLoaded_thenUsesStdioAndKeepsBannerOff() throws IOException {
+    void givenDefaultConfiguration_whenLoaded_thenSelectsLoopbackStreamableHttp() throws IOException {
         PropertySource<?> application = new YamlPropertySourceLoader()
                 .load("application", new ClassPathResource("application.yml"))
                 .getFirst();
 
-        assertThat(application.getProperty("spring.ai.mcp.server.stdio")).isEqualTo(true);
+        assertThat(application.getProperty("spring.ai.mcp.server.protocol")).isEqualTo("STREAMABLE");
+        assertThat(application.getProperty("spring.ai.mcp.server.stdio")).isNull();
+        assertThat(application.getProperty("spring.main.web-application-type")).isNull();
+        assertThat(application.getProperty("server.address")).isEqualTo("127.0.0.1");
         assertThat(application.getProperty("spring.main.banner-mode")).isEqualTo(false);
-        assertThat(application.getProperty("logging.console.enabled")).isEqualTo(false);
-        assertThat(application.getProperty("logging.file.name").toString())
-                .contains(".languagemate/logs/language-mate.log");
     }
 }

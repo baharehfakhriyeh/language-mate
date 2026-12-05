@@ -1,9 +1,12 @@
+server:
+  address: 127.0.0.1
+  port: 9091
+
 spring:
   application:
     name: language-mate
   main:
     banner-mode: off
-    web-application-type: none
   profiles:
     default: local
   jpa:
@@ -18,7 +21,7 @@ spring:
   ai:
     mcp:
       server:
-        stdio: true
+        protocol: STREAMABLE
     chat:
       client:
         enabled: false

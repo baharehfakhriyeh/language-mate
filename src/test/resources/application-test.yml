@@ -16,7 +16,7 @@ spring:
   ai:
     mcp:
       server:
-        stdio: false
+        enabled: false
 
 languagemate:
   google:

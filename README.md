@@ -28,7 +28,7 @@ The application integrates with ChatGPT Desktop through the Model Context Protoc
 | AI providers          | Google Gemini and Groq       |
 | Embedding provider    | Google Gemini                |
 | Integration protocol  | Model Context Protocol (MCP) |
-| MCP transport         | STDIO                        |
+| MCP transport         | Streamable HTTP              |
 | Document source       | Google Drive                 |
 | Build tool            | Maven                        |
 
@@ -108,59 +108,48 @@ Users can select the active chat AI provider through application settings. Gemin
 
 API credentials are supplied through local configuration or environment variables and must not be committed to version control.
 
-## Run as an MCP STDIO server
+## Run as an MCP Streamable HTTP server
 
-LanguageMate uses Spring AI MCP over STDIO. The default configuration enables STDIO, disables the Spring Boot banner, and sends application logs to `%USERPROFILE%/.languagemate/logs/language-mate.log` so protocol output on standard output remains available to the MCP client.
+LanguageMate uses Spring AI MCP over Streamable HTTP at `http://127.0.0.1:<configured-port>/mcp`. The server binds to loopback and validates request Host and browser Origin values. Configure the port with Spring Boot's `server.port` property (the value in `src/main/resources/application.yml` or a local override); use that same configured port in the MCP client URL. Application logs are written to `%USERPROFILE%/.languagemate/logs/language-mate.log`.
 
 ### Prepare the local environment
 
-- Build the runnable JAR from the project directory with `mvn -DskipTests package`.
-- Set `GEMINI_API_KEY` and `GROQ_API_KEY` in the environment inherited by the MCP client. The Gemini key is also used for embeddings.
+- Build the runnable JAR from the project directory with `mvn -DskipTests package`. Stop any running LanguageMate instance first so it releases the JAR file.
+- Set `GEMINI_API_KEY` and `GROQ_API_KEY` in the LanguageMate server process environment. The Gemini key is also used for embeddings.
 - Configure PostgreSQL at the URL and credentials in `src/main/resources/application.yml` (or provide local overrides).
 - Place the Google Drive OAuth client file at `%USERPROFILE%/.languagemate/credentials/google-drive-client-secret.json`; the application stores OAuth tokens in the adjacent `google-drive-tokens` directory.
 - Ensure the configured Google Drive folder ID is correct, using `LANGUAGEMATE_GOOGLE_DRIVE_FOLDER_ID` to override the default.
 
-### Configure ChatGPT Desktop
+### Start LanguageMate
 
-In ChatGPT Desktop's MCP server settings, add a local server with:
+Start the server from a terminal in the project directory and keep it running:
 
-- **Command:** `java`
-- **Arguments:** `-jar`, followed by the absolute path to `target/language-mate-0.0.1-SNAPSHOT.jar`
-- **Environment:** `GEMINI_API_KEY`, `GROQ_API_KEY`, and optionally `LANGUAGEMATE_GOOGLE_DRIVE_FOLDER_ID`
-- **Working directory:** the project directory (only needed if using a relative JAR path)
+```powershell
+java -jar target/language-mate-0.0.1-SNAPSHOT.jar
+```
 
-Restart or reconnect the server after saving its settings. Keep standard output reserved for MCP communication; diagnostic logs are written to the LanguageMate log file. Never include API keys or OAuth secrets in logs or reports.
+The MCP endpoint is `http://127.0.0.1:<configured-port>/mcp`. Set `GEMINI_API_KEY`, `GROQ_API_KEY`, and optionally `LANGUAGEMATE_GOOGLE_DRIVE_FOLDER_ID` in the server process environment before starting it. Never include API keys or OAuth secrets in logs or reports.
 
-### Configure Claude Code
+### Configure an MCP client
 
-Add the following entry to Claude Code's MCP configuration. Replace the API key placeholders with valid keys; keep the real values in your local configuration and do not commit them. Set the PostgreSQL username and password to the credentials for your local database.
+Configure the client to connect using Streamable HTTP at `http://127.0.0.1:<configured-port>/mcp`, replacing `<configured-port>` with the value configured for `server.port`. For Claude Code, add an HTTP server entry to `.mcp.json` and replace `YOUR_CONFIGURED_PORT` with that value:
 
 ```json
 {
   "mcpServers": {
     "languagemate": {
-      "command": "java",
-      "args": [
-        "-jar",
-        "D:\\JavaPrj\\Fkhr-WS\\language-mate\\target\\language-mate-0.0.1-SNAPSHOT.jar"
-      ],
-      "env": {
-        "SPRING_DATASOURCE_URL": "jdbc:postgresql://localhost:5432/language_mate_test",
-        "SPRING_DATASOURCE_USERNAME": "<your-postgres-username>",
-        "SPRING_DATASOURCE_PASSWORD": "<your-postgres-password>",
-        "GEMINI_API_KEY": "<your-gemini-api-key>",
-        "GROQ_API_KEY": "<your-groq-api-key>"
-      }
+      "type": "http",
+      "url": "http://127.0.0.1:YOUR_CONFIGURED_PORT/mcp"
     }
   }
 }
 ```
 
-After saving the configuration, restart or reload Claude Code's MCP servers and confirm that LanguageMate connects and lists its tools. The same local prerequisites above apply, including the Google Drive OAuth client file if you use Drive-backed tools.
+The same local prerequisites above apply, including the Google Drive OAuth client file if you use Drive-backed tools. Configure database credentials and API keys in the LanguageMate process environment, not the MCP client entry.
 
 ### Manual MCP interaction checks
 
-Use Claude Code or ChatGPT Desktop after the server connects and lists its tools. Do not include credentials or sensitive document contents in prompts or reports.
+Use an MCP client after it connects and lists its tools. Do not include credentials or sensitive document contents in prompts or reports.
 
 1. **Agent request:** Call `process_request` with a request that needs clarification (for example, ask it to analyze a document without naming the document or scope). If the required AI/Drive services are configured, optionally test a request that prepares an analysis for approval; stop before approving it unless you intend to persist it. Report the outcome, response, whether a `pendingAnalysisId` was returned, and any error.
 2. **Direct operation:** Call `get_settings`. If checking document metadata, provide the exact full filename, including its extension; a partial value such as `German` should return no documents. If a valid pending analysis is available, call `approve_analysis` or `reject_analysis` with its `pendingAnalysisId`. Report the operation and outcome; if no pending analysis is available, say so rather than creating data just for this check.
@@ -170,7 +159,7 @@ For any failure, include the exact client error and relevant LanguageMate log ou
 
 ## Project Status
 
-The project is in the architecture and documentation phase. Implementation will follow the documented architecture, requirements, database design, and development plan.
+Phases 1–11 are implemented. Phase 12 is in progress; tasks P12-T1 and P12-T2 are complete, and P12-T3 manual MCP interaction checks are pending user verification. Phases 13 and 14 have not started.
 
 ## Documentation
 

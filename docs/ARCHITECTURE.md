@@ -12,7 +12,7 @@ The architecture aims to keep the application understandable and maintainable wh
 
 LanguageMate is a local-first, AI-powered language-learning application.
 
-It is implemented as a **modular monolith** using Java 25 and Spring Boot. The application exposes its capabilities through the Model Context Protocol (MCP), initially using STDIO transport so ChatGPT Desktop can interact with it.
+It is implemented as a **modular monolith** using Java 25 and Spring Boot. The application exposes its capabilities through the Model Context Protocol (MCP) using Streamable HTTP, bound to loopback for local MCP clients.
 
 The application integrates with:
 
@@ -42,7 +42,7 @@ The application contains one internal AI Agent. It does not use multiple agents,
 | Application framework | Spring Boot                      |
 | AI integration        | Spring AI 2.0.2                  |
 | AI interaction        | Spring AI ChatClient and `@Tool` |
-| MCP transport         | STDIO                            |
+| MCP transport         | Streamable HTTP                  |
 | Chat providers        | Google Gemini and Groq           |
 | Embedding provider    | Google GenAI                     |
 | Embedding model       | `gemini-embedding-001`           |
@@ -79,7 +79,7 @@ Dynamic diagrams describe important runtime interactions, including document ana
 - Google Gemini: Provides chat capabilities and generates embeddings.
 - Groq: Provides an alternative chat provider.
 
-ChatGPT Desktop communicates with LanguageMate through MCP over STDIO.
+MCP clients communicate with LanguageMate through Streamable HTTP at the local `/mcp` endpoint.
 
 LanguageMate communicates directly with Google Drive, Gemini, Groq, and PostgreSQL as required by each workflow.
 
@@ -694,7 +694,7 @@ MCP is the initial external interaction mechanism.
 
 The MVP uses:
 
-- STDIO transport.
+- Streamable HTTP transport at `/mcp`, bound to `127.0.0.1` for local use.
 - MCP tools.
 
 MCP resources and prompts are not required for the MVP.
@@ -724,6 +724,8 @@ The internal Spring AI `@Tool` methods used by AI Agent are separate from MCP to
 
 LanguageMate is designed for one local user in the MVP.
 
+The MCP HTTP server binds to loopback and rejects non-loopback Host values and non-local browser Origin values. This is a local access boundary, not client authentication; remote deployments must add appropriate authentication, authorization, and TLS before exposing the endpoint.
+
 Multi-user authentication, authorization, and distributed deployment are outside the current scope.
 
 ## 12. Deployment Architecture
@@ -731,9 +733,9 @@ Multi-user authentication, authorization, and distributed deployment are outside
 The MVP is deployed as one local Spring Boot application.
 
 ```text
-ChatGPT Desktop
+MCP Client
        |
-       | MCP over STDIO
+       | MCP Streamable HTTP (127.0.0.1:8080/mcp)
        |
        v
 LanguageMate
@@ -793,7 +795,7 @@ The following decisions define the current architecture:
 | Maven structure             | Single module               |
 | Java version                | Java 25                     |
 | Spring AI                   | 2.0.2                       |
-| MCP transport               | STDIO                       |
+| MCP transport               | Streamable HTTP, loopback   |
 | AI Agent                    | One internal agent          |
 | Chat providers              | Gemini and Groq             |
 | Default chat provider       | Gemini                      |

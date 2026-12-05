@@ -12,7 +12,7 @@ The implementation follows the agreed architecture:
 - Spring Boot
 - Spring AI 2.0.2
 - PostgreSQL with pgvector
-- MCP over STDIO
+- MCP Streamable HTTP over a loopback-only local endpoint
 - Gemini and Groq chat providers
 - Gemini embeddings using `gemini-embedding-001` (3072 dimensions)
 - Google Drive integration
@@ -49,7 +49,7 @@ The goal is a working portfolio project, not an unnecessarily elaborate framewor
 | 9     | Document analysis workflow | Structured vocabulary and grammar analysis     |
 | 10    | Approval and persistence   | Pending analysis and atomic approval           |
 | 11    | AI Agent                   | Natural-language orchestration                 |
-| 12    | MCP interface              | External MCP tools over STDIO                  |
+| 12    | MCP interface              | External MCP tools over Streamable HTTP         |
 | 13    | RAG and learning workflows | Textbook questions and learning assistance     |
 | 14    | Integration and quality    | End-to-end testing and MVP readiness           |
 
@@ -68,7 +68,7 @@ Tasks:
 1. Create the Java 25 Spring Boot project.
 2. Configure Maven and dependency management.
 3. Add the required Spring AI 2.0.2 dependencies.
-4. Add the MCP STDIO dependency required by the selected Spring AI MCP integration.
+4. Add the Spring AI MCP server dependency required by the selected transport.
 5. Configure application profiles and local configuration.
 6. Create the initial package structure.
 7. Configure logging.
@@ -497,11 +497,11 @@ Spring AI handles the tool-calling cycle. Do not introduce a custom agent framew
 
 ### Phase 12 — MCP Interface
 
-**Objective:** Expose LanguageMate capabilities through MCP over STDIO.
+**Objective:** Expose LanguageMate capabilities through MCP Streamable HTTP over a loopback-only endpoint.
 
 Tasks:
 
-1. Configure MCP STDIO integration.
+1. Configure the Streamable HTTP MCP server and local access boundary.
 2. Implement `process_request`.
 3. Implement `get_document_metadata`.
 4. Implement `approve_analysis`.
@@ -511,7 +511,7 @@ Tasks:
 8. Implement `change_active_ai_provider`.
 9. Define and validate tool input schemas.
 10. Define predictable tool responses.
-11. Configure ChatGPT Desktop to launch LanguageMate.
+11. Configure a local MCP client to connect to LanguageMate's `/mcp` endpoint.
 12. Test the complete MCP interaction.
 
 Important distinction:
@@ -669,7 +669,7 @@ Prioritize the complete user journeys:
 
 The MVP is complete when the following capabilities work:
 
-- ChatGPT Desktop connects to LanguageMate through MCP STDIO.
+- A local MCP client connects to LanguageMate through Streamable HTTP at `/mcp`.
 - The user can change the active learning language.
 - The user can change the active chat provider.
 - Gemini and Groq chat integration work.

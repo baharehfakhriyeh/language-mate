@@ -2,9 +2,11 @@
 
 ## Phase objective
 
-Expose LanguageMate capabilities through MCP over STDIO, using the existing Agent and Application Services. MCP remains an external interface: it validates and maps tool arguments, delegates operations, and maps results to MCP responses. It does not access repositories or implement business workflows. The AI Agent continues to invoke application functionality through its existing internal Spring AI tools and does not access repositories directly.
+Expose LanguageMate capabilities through MCP Streamable HTTP on a loopback-only endpoint, using the existing Agent and Application Services. MCP remains an external interface: it validates and maps tool arguments, delegates operations, and maps results to MCP responses. It does not access repositories or implement business workflows. The AI Agent continues to invoke application functionality through its existing internal Spring AI tools and does not access repositories directly.
 
-**Existing foundations:** The MCP server dependency and STDIO setting are already present. `LanguageMateAgent`, the Application Services, settings management, and Google Drive metadata search are implemented. This phase adds the external MCP tool implementation and the client launch guidance needed to use it.
+**Existing foundations:** The MCP Streamable HTTP server configuration and loopback access boundary are present. `LanguageMateAgent`, the Application Services, settings management, and Google Drive metadata search are implemented. This phase adds the external MCP tool implementation and the client connection guidance needed to use it.
+
+**Transport decision note:** The original WBS was drafted for STDIO. The user subsequently decided to use Streamable HTTP instead. This decision supersedes the STDIO wording in this WBS and aligns Phase 12 with `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/MCP_DESIGN.md`, and `docs/IMPLEMENTATION_PLAN.md`. The HTTP endpoint uses the port configured through Spring Boot's `server.port`; client configuration must use that same port.
 
 **Source of truth:** `docs/MCP_DESIGN.md` defines the contracts for exactly seven external tools: `process_request`, `get_document_metadata`, `approve_analysis`, `reject_analysis`, `get_settings`, `change_active_language`, and `change_active_ai_provider`.
 
@@ -19,7 +21,7 @@ Expose LanguageMate capabilities through MCP over STDIO, using the existing Agen
 - Validate and map arguments at the MCP boundary, including `pendingAnalysisId` for approval and rejection.
 - Return predictable, understandable success and error responses without exposing internal exception details or credentials.
 
-**Dependencies:** Phases 3, 7, 10, and 11. Can proceed independently of P12-T2 using the existing MCP dependency and STDIO configuration.
+**Dependencies:** Phases 3, 7, 10, and 11. Can proceed independently of P12-T2 using the existing MCP dependency and Streamable HTTP configuration.
 
 **Expected files/components:** New MCP interface classes under `com.fkhr.languagemate.mcp` and focused automated unit tests. Reuse `LanguageMateAgent`, existing Application Services, settings management, and Drive metadata search. No new architectural layer is expected.
 
@@ -37,15 +39,15 @@ Expose LanguageMate capabilities through MCP over STDIO, using the existing Agen
 
 **Complexity:** Large.
 
-## P12-T2 — Make the application launchable by an MCP client over STDIO
+## P12-T2 — Connect an MCP client over Streamable HTTP
 
-**Purpose and expected outcome:** Ensure the packaged application can be launched as an MCP STDIO server and provide concise instructions for the user to configure and manually verify ChatGPT Desktop connectivity.
+**Purpose and expected outcome:** Ensure the packaged application can be launched as an MCP Streamable HTTP server and provide concise instructions for the user to configure and manually verify ChatGPT Desktop connectivity.
 
 **Subtasks:**
 
-- Review the existing MCP server and logging configuration for STDIO compatibility; change configuration only where needed.
+- Review the existing Streamable HTTP server, loopback-bound address, and logging configuration; change configuration only where needed.
 - Document the application launch command and required local configuration for ChatGPT Desktop.
-- Provide a concise manual verification checklist for STDIO startup and MCP tool discovery. Codex will not configure or interact with ChatGPT Desktop.
+- Provide concise manual verification steps for HTTP connection and MCP tool discovery. The client URL must use the port configured by `server.port`. Codex will not configure or interact with ChatGPT Desktop.
 
 **Dependencies:** Independent of P12-T1 for implementation and launch guidance. Tool discovery verification requires P12-T1 to be complete. P12-T3 depends on both P12-T1 and P12-T2.
 
@@ -53,9 +55,9 @@ Expose LanguageMate capabilities through MCP over STDIO, using the existing Agen
 
 **Acceptance criteria:**
 
-- Any needed STDIO configuration and launch guidance are implemented and reviewed; relevant automated checks pass.
+- Streamable HTTP configuration and launch guidance are implemented and reviewed; relevant automated checks pass.
 - The user has actionable manual steps to configure ChatGPT Desktop and verify server startup and tool discovery.
-- STDIO startup and tool discovery are marked manually verified only after the user reports the results.
+- HTTP connectivity and tool discovery are marked manually verified only after the user reports the results.
 
 **Codex automated checks:** Review relevant configuration and run only focused automated checks needed to verify implemented changes. Do not launch or interact with ChatGPT Desktop, configure its MCP connection, or perform manual discovery.
 
@@ -63,7 +65,7 @@ Expose LanguageMate capabilities through MCP over STDIO, using the existing Agen
 
 1. **Activity:** Add the documented LanguageMate launch command and required environment/configuration to ChatGPT Desktop's MCP settings, then start or reconnect the server.
    **Preparation:** Ensure the project is built and required local settings/secrets are available as described in the setup instructions.
-   **Expected result:** ChatGPT Desktop connects to the local STDIO server without a startup or protocol error.
+   **Expected result:** ChatGPT Desktop connects to the local Streamable HTTP endpoint on the configured port without a connection or protocol error.
    **Report back:** Whether it connected; if not, provide the displayed error text and relevant launch output (with secrets removed).
 2. **Activity:** Inspect the connected server's available tools in ChatGPT Desktop.
    **Preparation:** Complete the connection step above; P12-T1 must be implemented.
@@ -117,7 +119,7 @@ Expose LanguageMate capabilities through MCP over STDIO, using the existing Agen
 ```text
 Prerequisite phases 1, 3, 7, 10, 11
              ├── P12-T1: Seven MCP tools ──┐
-             └── P12-T2: STDIO launch guide┴── P12-T3: Automated review and user-run interaction checks
+             └── P12-T2: HTTP connection guide┴── P12-T3: Automated review and user-run interaction checks
 ```
 
 P12-T1 and P12-T2 can begin independently. P12-T2's tool discovery check requires P12-T1 to be complete. P12-T3 depends on both tasks.
@@ -130,5 +132,5 @@ The user performs all advanced manual testing requiring ChatGPT Desktop and real
 
 - Do not add MCP tools beyond the seven defined in `docs/MCP_DESIGN.md`, MCP resources/prompts, or new architectural layers.
 - Phase 13 RAG and broader learning workflows are future work and are excluded.
-- Do not duplicate the existing Agent, Application Services, settings management, Drive metadata search, or STDIO configuration unless a focused change is required to satisfy this phase.
+- Do not duplicate the existing Agent, Application Services, settings management, Drive metadata search, or Streamable HTTP configuration unless a focused change is required to satisfy this phase.
 - No unresolved architectural or technical decision is identified for this WBS.
