@@ -159,7 +159,7 @@ For any failure, include the exact client error and relevant LanguageMate log ou
 
 ## Project Status
 
-Phases 1–11 are implemented. Phase 12 is in progress; tasks P12-T1 and P12-T2 are complete, and P12-T3 manual MCP interaction checks are pending user verification. Phases 13 and 14 have not started.
+Phases 1–12 are implemented and verified, including user-run MCP interaction checks through Claude Desktop. Phases 13 and 14 have not started.
 
 ## Documentation
 

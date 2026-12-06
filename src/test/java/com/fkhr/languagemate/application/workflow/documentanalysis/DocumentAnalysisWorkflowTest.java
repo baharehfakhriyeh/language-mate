@@ -83,6 +83,28 @@ class DocumentAnalysisWorkflowTest {
     }
 
     @Test
+    void givenTruncatedStructuredResponse_whenAnalyze_thenRetriesAndReturnsCorrectedCandidates() {
+        ChatModel groqModel = mock(ChatModel.class);
+        when(groqModel.getOptions()).thenReturn(OpenAiChatOptions.builder().model("test-model").build());
+        when(groqModel.call(any(Prompt.class))).thenReturn(
+                response("{\"vocabulary\":[{\"word\":\"gehen\",\"wordType\":\"VERB\""),
+                response("{\"vocabulary\":[{\"word\":\"gehen\",\"wordType\":\"VERB\","
+                        + "\"article\":\"\",\"pluralForm\":\"\",\"translations\":[\"to go\"],"
+                        + "\"examples\":[]}],\"grammar\":[]}"));
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        when(provider.clientFor(ChatProvider.GROQ)).thenReturn(ChatClient.builder(groqModel).build());
+        DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider, mock(AiEmbedding.class));
+
+        DocumentAnalysisWorkflow.StructuredAnalysis result = workflow.analyze(
+                List.of(new PreparedDocumentChunk(1, "Sie gehen nach Hause.", 2, null)),
+                new RuntimeSettingsSnapshot(1, ChatProvider.GROQ));
+
+        assertEquals("gehen", result.vocabulary().getFirst().word());
+        assertEquals(List.of("to go"), result.vocabulary().getFirst().translations());
+        verify(groqModel, org.mockito.Mockito.times(2)).call(any(Prompt.class));
+    }
+
+    @Test
     void givenProviderFailure_whenAnalyze_thenPropagatesFailure() {
         AiChatClientProvider provider = mock(AiChatClientProvider.class);
         RuntimeException expected = new IllegalStateException("provider failed");
@@ -110,9 +132,12 @@ class DocumentAnalysisWorkflowTest {
     private ChatModel chatModelWithResponse(String text) {
         ChatModel model = mock(ChatModel.class);
         when(model.getOptions()).thenReturn(OpenAiChatOptions.builder().model("test-model").build());
-        when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(
-                List.of(new Generation(new AssistantMessage(text))),
-                ChatResponseMetadata.builder().usage(new DefaultUsage(0, 0, 0)).build()));
+        when(model.call(any(Prompt.class))).thenReturn(response(text));
         return model;
+    }
+
+    private ChatResponse response(String text) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))),
+                ChatResponseMetadata.builder().usage(new DefaultUsage(0, 0, 0)).build());
     }
 }

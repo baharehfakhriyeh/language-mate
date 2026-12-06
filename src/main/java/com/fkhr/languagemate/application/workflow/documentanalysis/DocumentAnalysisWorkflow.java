@@ -51,7 +51,7 @@ public class DocumentAnalysisWorkflow {
                 .user("Analyse the following document content for a learner of %s.\n\n%s"
                         .formatted(learningLanguage, documentContent))
                 .call()
-                .entity(StructuredAnalysis.class);
+                .entity(StructuredAnalysis.class, spec -> spec.validateSchema());
         if (result == null) {
             throw new IllegalStateException("The AI provider returned no document analysis");
         }

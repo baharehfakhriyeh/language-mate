@@ -12,6 +12,8 @@ Expose LanguageMate capabilities through MCP Streamable HTTP on a loopback-only 
 
 ## P12-T1 — Expose the seven MCP tools with their documented contracts
 
+**Status: Completed**
+
 **Purpose and expected outcome:** Register the seven external MCP tools with the names, arguments, descriptions, and response shapes documented in `docs/MCP_DESIGN.md`.
 
 **Subtasks:**
@@ -40,6 +42,8 @@ Expose LanguageMate capabilities through MCP Streamable HTTP on a loopback-only 
 **Complexity:** Large.
 
 ## P12-T2 — Connect an MCP client over Streamable HTTP
+
+**Status: Completed**
 
 **Purpose and expected outcome:** Ensure the packaged application can be launched as an MCP Streamable HTTP server and provide concise instructions for the user to configure and manually verify ChatGPT Desktop connectivity.
 
@@ -75,6 +79,8 @@ Expose LanguageMate capabilities through MCP Streamable HTTP on a loopback-only 
 **Complexity:** Medium.
 
 ## P12-T3 — Verify end-to-end MCP operations and failure behavior
+
+**Status: Completed**
 
 **Purpose and expected outcome:** Complete focused automated verification of MCP routing and provide user-run ChatGPT Desktop activities for advanced, real-client interaction checks.
 
@@ -113,6 +119,8 @@ Expose LanguageMate capabilities through MCP Streamable HTTP on a loopback-only 
    **Report back:** The response/error text and whether it exposed unexpected internal details.
 
 **Complexity:** Medium.
+
+**Completion notes:** The user manually verified the MCP connection and tool discovery, Agent requests including clarification and document-analysis approval, successful approval and database persistence, rejection, settings retrieval, and failure for an unknown pending analysis ID. A learned-vocabulary request through `process_request` also returned the expected German words and examples. Focused MCP and document-analysis tests passed, and the Maven package build succeeded. The document-analysis workflow now retries malformed structured output through Spring AI schema validation; its focused test covers a truncated response followed by a corrected result.
 
 ## Dependencies and sequencing
 
