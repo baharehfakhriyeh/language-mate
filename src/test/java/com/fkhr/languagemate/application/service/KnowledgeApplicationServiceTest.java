@@ -3,9 +3,11 @@ package com.fkhr.languagemate.application.service;
 import com.fkhr.languagemate.application.settings.SettingsManagement;
 import com.fkhr.languagemate.document.management.model.DocumentChunk;
 import com.fkhr.languagemate.knowledge.GrammarManagement;
+import com.fkhr.languagemate.knowledge.model.Vocabulary;
 import com.fkhr.languagemate.knowledge.VocabularyManagement;
 import com.fkhr.languagemate.semantic.SemanticKnowledgeRetrieval;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assertions;
 
 import java.util.List;
 
@@ -68,5 +70,41 @@ class KnowledgeApplicationServiceTest {
 
         verify(semantic).searchDocumentChunks("past tense", 9L, 5L, 4, lessons, 6);
         verifyNoInteractions(settings, vocabulary, grammar);
+    }
+
+    @Test
+    void givenVocabularyScopeAndMaximumResults_whenFindingVocabulary_thenAppliesLimitAfterRelationalFilters() {
+        SettingsManagement settings = mock(SettingsManagement.class);
+        VocabularyManagement vocabulary = mock(VocabularyManagement.class);
+        GrammarManagement grammar = mock(GrammarManagement.class);
+        SemanticKnowledgeRetrieval semantic = mock(SemanticKnowledgeRetrieval.class);
+        List<Vocabulary> matches = List.of(
+                savedVocabulary(1L, "lernen"), savedVocabulary(2L, "sprechen"), savedVocabulary(3L, "reisen"));
+        when(vocabulary.findByFilters(1, 4L, 8L, 2)).thenReturn(matches);
+        KnowledgeApplicationService service = new KnowledgeApplicationService(settings, vocabulary, grammar, semantic);
+
+        List<Vocabulary> result = service.findVocabulary(1, 4L, 8L, 2, 2);
+
+        assertThat(result).containsExactly(matches.get(0), matches.get(1));
+        verify(vocabulary).findByFilters(1, 4L, 8L, 2);
+        verifyNoInteractions(settings, grammar, semantic);
+    }
+
+    @Test
+    void givenNonPositiveVocabularyLimit_whenFindingVocabulary_thenRejectsBeforeRetrieval() {
+        VocabularyManagement vocabulary = mock(VocabularyManagement.class);
+        KnowledgeApplicationService service = new KnowledgeApplicationService(
+                mock(SettingsManagement.class), vocabulary, mock(GrammarManagement.class),
+                mock(SemanticKnowledgeRetrieval.class));
+
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.findVocabulary(1, null, null, null, 0));
+
+        verifyNoInteractions(vocabulary);
+    }
+
+    private Vocabulary savedVocabulary(long id, String word) {
+        return new Vocabulary(id, 1, 1L, 8L, word, word, null, null,
+                List.of("translation"), List.of(), null, null);
     }
 }

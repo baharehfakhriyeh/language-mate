@@ -92,12 +92,40 @@ class AgentApplicationToolsTest {
                 documentService, knowledgeService,
                 new AgentRequestContext("Find verbs", snapshot), mock(AgentRequestService.class),
                 new AtomicReference<>());
-        when(knowledgeService.findVocabulary(2, 5L, 9L, 3)).thenReturn(List.of());
+        when(knowledgeService.findVocabulary(2, 5L, 9L, 3, 4)).thenReturn(List.of());
 
-        assertThat(tools.findVocabulary(5L, 9L, 3)).isEmpty();
+        assertThat(tools.findVocabulary(5L, 9L, 3, 4)).isEmpty();
 
-        verify(knowledgeService).findVocabulary(2, 5L, 9L, 3);
+        verify(knowledgeService).findVocabulary(2, 5L, 9L, 3, 4);
         verifyNoInteractions(documentService);
+    }
+
+    @Test
+    void givenKnowledgeGenerationTools_whenReadingTheirDefinitions_thenGuidesExactAndSemanticRetrieval() {
+        AgentApplicationTools tools = new AgentApplicationTools(
+                mock(DocumentAnalysisApplicationService.class), mock(KnowledgeApplicationService.class),
+                new AgentRequestContext("generate learning material",
+                        new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI)),
+                mock(AgentRequestService.class), new AtomicReference<>());
+        var toolDescriptions = java.util.Arrays.stream(ToolCallbacks.from(tools))
+                .collect(java.util.stream.Collectors.toMap(
+                        callback -> callback.getToolDefinition().name(),
+                        callback -> callback.getToolDefinition().description()));
+
+        assertThat(toolDescriptions.get("find_vocabulary")).contains(
+                "Use this relational search for exact scope or count requests",
+                "set maximumResults",
+                "include every selected word in its exact stored form at least once",
+                "ask the user instead of omitting that filter",
+                "do not invent saved vocabulary");
+        assertThat(toolDescriptions.get("search_vocabulary")).contains(
+                "semantic search only when selecting saved vocabulary by meaning rather than exact");
+        assertThat(toolDescriptions.get("find_grammar")).contains(
+                "Use returned records as saved grammar context",
+                "do not imply a generated explanation came from saved grammar");
+        assertThat(toolDescriptions.get("search_grammar")).contains(
+                "Use this for meaning-based or named-rule explanations",
+                "label any explanation and examples as general knowledge");
     }
 
     @Test

@@ -7,6 +7,8 @@ import com.fkhr.languagemate.application.settings.RuntimeSettingsSnapshot;
 import com.fkhr.languagemate.application.settings.SettingsManagement;
 import com.fkhr.languagemate.document.management.model.DocumentChunk;
 import com.fkhr.languagemate.integration.ai.AiChatClientProvider;
+import com.fkhr.languagemate.knowledge.model.Grammar;
+import com.fkhr.languagemate.knowledge.model.Vocabulary;
 import com.fkhr.languagemate.semantic.DocumentContentRetrievalException;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
@@ -246,6 +248,126 @@ class LanguageMateAgentTest {
     }
 
     @Test
+    void givenParagraphRequestWithExactLessonAndCount_whenProcessing_thenUsesSavedVocabularySelection() {
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("find_vocabulary", """
+                        {"wordTypeId":null,"analysisId":21,"lessonNumber":4,"maximumResults":2}
+                        """),
+                message("Im Urlaub möchte ich reisen und ein neues Buch lesen."));
+        KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
+        List<Vocabulary> selectedWords = List.of(vocabulary(1L, "reisen"), vocabulary(2L, "lesen"));
+        when(knowledge.findVocabulary(1, null, 21L, 4, 2)).thenReturn(selectedWords);
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
+
+        AgentResponse response = agent.process(new AgentRequest(
+                "Write a short paragraph using 2 words from lesson 4, analysis 21."));
+
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel, times(2)).call(prompts.capture());
+        assertThat(prompts.getAllValues().get(1).toString()).contains("reisen", "lesen");
+        verify(knowledge).findVocabulary(1, null, 21L, 4, 2);
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
+        assertThat(response.message()).contains("reisen", "lesen");
+    }
+
+    @Test
+    void givenFewerSavedWordsThanRequested_whenGeneratingParagraph_thenReportsTheShortfall() {
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(2, SettingsManagement.ChatProvider.GEMINI);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("find_vocabulary", """
+                        {"wordTypeId":null,"analysisId":null,"lessonNumber":null,"maximumResults":3}
+                        """),
+                message("Only one saved word matched, so this paragraph uses one of the requested three words."));
+        KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
+        when(knowledge.findVocabulary(2, null, null, null, 3)).thenReturn(List.of(vocabulary(7L, "die Reise")));
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
+
+        AgentResponse response = agent.process(new AgentRequest("Write a paragraph using 3 saved travel words."));
+
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
+        assertThat(response.message()).contains("Only one saved word matched");
+        verify(knowledge).findVocabulary(2, null, null, null, 3);
+    }
+
+    @Test
+    void givenExerciseRequest_whenProcessing_thenGeneratesTransientExercisesWithoutKnowledgeToolCalls() {
+        AgentRequestService requestService = requestServiceFor(
+                new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI));
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatClient chatClient = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec requestSpec = mock(ChatClient.ChatClientRequestSpec.class);
+        ChatClient.CallResponseSpec responseSpec = mock(ChatClient.CallResponseSpec.class);
+        KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatClient.prompt()).thenReturn(requestSpec);
+        when(requestSpec.system(anyString())).thenReturn(requestSpec);
+        when(requestSpec.user("Create a short German case exercise")).thenReturn(requestSpec);
+        when(requestSpec.tools(any(Object[].class))).thenReturn(requestSpec);
+        when(requestSpec.call()).thenReturn(responseSpec);
+        when(responseSpec.content()).thenReturn("Fill in the correct article: ___ Mann liest.");
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
+
+        AgentResponse response = agent.process(new AgentRequest("Create a short German case exercise"));
+
+        ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
+        verify(requestSpec).system(systemPrompt.capture());
+        assertThat(systemPrompt.getValue()).contains("only in the current response", "Do not save them");
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
+        assertThat(response.message()).contains("Fill in the correct article");
+        verifyNoInteractions(knowledge);
+    }
+
+    @Test
+    void givenRelevantSavedGrammar_whenAskedForExplanation_thenUsesSavedContextAndAddsExamples() {
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("search_grammar", """
+                        {"query":"word order in German subordinate clauses","analysisId":null,
+                         "lessonNumber":null,"limit":5}
+                        """),
+                message("The saved rule places the conjugated verb at the end. Example: ..., weil ich heute lerne."));
+        KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
+        when(knowledge.searchGrammar(1, "word order in German subordinate clauses", null, null, 5))
+                .thenReturn(List.of(new Grammar(4L, 1, 12L, "Subordinate clause word order",
+                        "subordinate clause word order", "The conjugated verb comes last.", null, null)));
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
+
+        AgentResponse response = agent.process(new AgentRequest(
+                "Explain German subordinate clause word order with an example."));
+
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel, times(2)).call(prompts.capture());
+        assertThat(prompts.getAllValues().get(1).toString())
+                .contains("Subordinate clause word order", "The conjugated verb comes last.");
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
+        assertThat(response.message()).contains("saved rule", "weil ich heute lerne");
+        verify(knowledge).searchGrammar(1, "word order in German subordinate clauses", null, null, 5);
+    }
+
+    @Test
     void givenAnalysisToolNeedsApproval_whenModelFinishes_thenPreservesApprovalOutcomeAndPendingId() {
         RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
         CapturingRequestService requestService = requestServiceFor(snapshot);
@@ -308,6 +430,11 @@ class LanguageMateAgentTest {
 
     private ChatResponse message(String content) {
         return new ChatResponse(List.of(new Generation(new AssistantMessage(content))));
+    }
+
+    private Vocabulary vocabulary(long id, String word) {
+        return new Vocabulary(id, 1, 1L, null, word, word.toLowerCase(), null, null,
+                List.of("translation"), List.of(), null, null);
     }
 
     private static final class CapturingRequestService extends AgentRequestService {

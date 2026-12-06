@@ -25,6 +25,8 @@ public class LanguageMateAgent {
             Do not claim an operation or persistence succeeded unless the corresponding result confirms it.
             Do not invent saved records or document-analysis results. Do not perform document analysis yourself;
             the document-analysis workflow owns its analysis instructions.
+            Generate requested exercises only in the current response. Do not save them or claim to retain exercise,
+            answer, or performance history.
             Answer general language-learning questions directly when no application tool is needed.
             """;
 

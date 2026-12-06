@@ -56,6 +56,8 @@ General language questions can be implemented as part of 13.3's shared agent wor
 
 **Complexity:** Medium
 
+**Status:** Completed
+
 ### Task 13.2 — Answer textbook questions with grounded RAG
 
 **Purpose and expected outcome:** Answer textbook-specific questions using retrieved chunks, avoiding unsupported claims about textbook content.
@@ -82,6 +84,8 @@ General language questions can be implemented as part of 13.3's shared agent wor
 
 **Complexity:** Medium
 
+**Status:** Completed
+
 ### Task 13.3 — Support general and combined language answers
 
 **Purpose and expected outcome:** Answer general language questions and questions combining textbook information with broader explanations or examples, clearly separating their sources.
@@ -106,6 +110,8 @@ General language questions can be implemented as part of 13.3's shared agent wor
 **Recommended tests:** Agent tests for general German and English requests, combined sourced answers, and combined answers without retrieved support.
 
 **Complexity:** Medium
+
+**Status:** Completed
 
 ### Task 13.4 — Generate learning material from saved knowledge
 
@@ -134,6 +140,8 @@ General language questions can be implemented as part of 13.3's shared agent wor
 
 **Complexity:** Medium
 
+**Status:** Completed
+
 ## Cross-task acceptance criteria
 
 - RAG and generation remain request-scoped; conversation history and exercise/performance data are not persisted.
@@ -150,3 +158,15 @@ User review and hands-on prompt/context experiments are especially valuable in T
 - Conversation history or persistent request-response records.
 - New external MCP tools for these agent-driven workflows.
 - Additional agents, generic workflow engines, or custom retrieval frameworks.
+
+## Phase completion notes
+
+- All four Phase 13 tasks were implemented and accepted by the user. The WBS acceptance criteria are complete.
+- Task 13.1 verification: 17 focused tests passed. A full `mvn package` run reported 210 tests, 0 failures, 7 errors, and 9 skipped. Six Google Drive integration tests could not initialize their token store outside the workspace, and the MCP server integration test could not open a loopback socket in the sandbox. `mvn -DskipTests package` succeeded.
+- Task 13.2 verification: 30 focused tests passed; `mvn -DskipTests package` succeeded.
+- Task 13.3 verification: 18 focused tests passed; `mvn -DskipTests package` succeeded. A later prompt-scoping adjustment also passed 16 focused agent/tool tests and the package build.
+- Task 13.4 verification: 28 focused tests passed; `mvn -DskipTests package` succeeded.
+- Source references in RAG answers are limited to metadata exposed by the existing document-chunk model (analysis, page, lesson, and chunk details); document name and ID are not included in that model.
+- Exact lesson filters are supported for saved-vocabulary generation. Requests such as “my last lesson” must be clarified because the current tools cannot resolve that phrase to a lesson number or analysis ID without broadening the search.
+- Future follow-up, explicitly deferred by the user: analyze arbitrary user-pasted text, prepare new vocabulary candidates, show them for approval, and save them after approval. This workflow is not part of the approved Phase 13 task breakdown and is not implemented.
+- Phase 13 is complete. Phase 14 has not been started.

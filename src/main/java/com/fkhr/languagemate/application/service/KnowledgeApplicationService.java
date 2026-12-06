@@ -38,7 +38,23 @@ public class KnowledgeApplicationService {
 
     public List<Vocabulary> findVocabulary(
             int languageId, Long wordTypeId, Long analysisId, Integer lessonNumber) {
-        return vocabularyManagement.findByFilters(languageId, wordTypeId, analysisId, lessonNumber);
+        return findVocabulary(languageId, wordTypeId, analysisId, lessonNumber, null);
+    }
+
+    public List<Vocabulary> findVocabulary(
+            int languageId,
+            Long wordTypeId,
+            Long analysisId,
+            Integer lessonNumber,
+            Integer maximumResults) {
+        if (maximumResults != null && maximumResults < 1) {
+            throw new IllegalArgumentException("Maximum vocabulary results must be greater than zero.");
+        }
+        List<Vocabulary> vocabulary = vocabularyManagement.findByFilters(
+                languageId, wordTypeId, analysisId, lessonNumber);
+        return maximumResults == null
+                ? vocabulary
+                : vocabulary.stream().limit(maximumResults).toList();
     }
 
     public List<Grammar> findGrammar(Long analysisId, Integer lessonNumber) {

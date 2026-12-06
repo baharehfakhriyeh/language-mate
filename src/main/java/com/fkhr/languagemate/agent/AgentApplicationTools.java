@@ -64,20 +64,28 @@ public class AgentApplicationTools {
 
     @Tool(
             name = "find_vocabulary",
-            description = "Find saved vocabulary using optional word type, document analysis, and lesson filters in "
-                    + "the request's active learning language.")
+            description = "Retrieve saved vocabulary using exact word type, document analysis, and lesson filters in "
+                    + "the request's active learning language. Use this relational search for exact scope or count "
+                    + "requests and set maximumResults when the user requests a number of words. When generating a "
+                    + "paragraph from these results, include every selected word in its exact stored form at least "
+                    + "once. If the requested lesson or analysis cannot be resolved to an exact filter, ask the user "
+                    + "instead of omitting that filter. If fewer saved words match than requested, say so and do not "
+                    + "invent saved vocabulary.")
     public List<Vocabulary> findVocabulary(
             @ToolParam(description = "Optional word type ID filter.", required = false) Long wordTypeId,
             @ToolParam(description = "Optional document analysis ID filter.", required = false) Long analysisId,
-            @ToolParam(description = "Optional numeric lesson filter.", required = false) Integer lessonNumber) {
+            @ToolParam(description = "Optional numeric lesson filter.", required = false) Integer lessonNumber,
+            @ToolParam(description = "Maximum number of saved vocabulary records to return.", required = false)
+                    Integer maximumResults) {
         return knowledgeService.findVocabulary(
-                requestContext.settings().activeLanguageId(), wordTypeId, analysisId, lessonNumber);
+                requestContext.settings().activeLanguageId(), wordTypeId, analysisId, lessonNumber, maximumResults);
     }
 
     @Tool(
             name = "find_grammar",
-            description = "Find saved grammar explanations using optional document analysis and lesson filters in "
-                    + "the request's active learning language.")
+            description = "Find saved grammar explanations using exact document analysis and lesson filters in the "
+                    + "request's active learning language. Use returned records as saved grammar context; if none "
+                    + "match, do not imply a generated explanation came from saved grammar.")
     public List<Grammar> findGrammar(
             @ToolParam(description = "Optional document analysis ID filter.", required = false) Long analysisId,
             @ToolParam(description = "Optional numeric lesson filter.", required = false) Integer lessonNumber) {
@@ -87,8 +95,10 @@ public class AgentApplicationTools {
 
     @Tool(
             name = "search_vocabulary",
-            description = "Search saved vocabulary by semantic similarity to a non-empty query, optionally filtered "
-                    + "by word type, analysis, and lesson.")
+            description = "Use semantic search only when selecting saved vocabulary by meaning rather than exact "
+                    + "lesson, analysis, word type, or count. Search by a non-empty query, optionally filtered by "
+                    + "word type, analysis, and lesson. When generating a paragraph from results, include every "
+                    + "selected word in its exact stored form at least once and do not claim missing vocabulary was used.")
     public List<Vocabulary> searchVocabulary(
             @ToolParam(description = "A concise semantic search query.") String query,
             @ToolParam(description = "Optional word type ID filter.", required = false) Long wordTypeId,
@@ -101,8 +111,10 @@ public class AgentApplicationTools {
 
     @Tool(
             name = "search_grammar",
-            description = "Search saved grammar explanations by semantic similarity to a non-empty query, "
-                    + "optionally filtered by analysis and lesson.")
+            description = "Use this for meaning-based or named-rule explanations when saved grammar may be relevant. "
+                    + "Search by meaning, optionally filtered by analysis and lesson, and use returned records as saved "
+                    + "grammar context. If no saved rule matches, label any explanation and examples as general "
+                    + "knowledge; do not present them as retrieved or saved.")
     public List<Grammar> searchGrammar(
             @ToolParam(description = "A concise semantic search query.") String query,
             @ToolParam(description = "Optional document analysis ID filter.", required = false) Long analysisId,
