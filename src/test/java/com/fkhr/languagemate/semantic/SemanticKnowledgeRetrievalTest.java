@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
@@ -135,6 +136,8 @@ class SemanticKnowledgeRetrievalTest {
         RuntimeException actual = assertThrows(RuntimeException.class,
                 () -> retrieval.searchDocumentChunks("tense", null, null, null, null, 5));
 
-        assertSame(failure, actual);
+        DocumentContentRetrievalException retrievalException =
+                assertInstanceOf(DocumentContentRetrievalException.class, actual);
+        assertSame(failure, retrievalException.getCause());
     }
 }

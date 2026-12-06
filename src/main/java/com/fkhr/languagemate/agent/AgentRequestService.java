@@ -4,6 +4,7 @@ import com.fkhr.languagemate.application.service.DocumentAnalysisPreparationResu
 import com.fkhr.languagemate.application.settings.SettingsManagement;
 import com.fkhr.languagemate.document.processing.DocumentProcessingException;
 import com.fkhr.languagemate.integration.ai.AiProviderException;
+import com.fkhr.languagemate.semantic.DocumentContentRetrievalException;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
@@ -45,6 +46,8 @@ public class AgentRequestService {
         }
         String message = switch (failure) {
             case AiProviderException providerFailure -> providerFailure.getMessage();
+            case DocumentContentRetrievalException ignored ->
+                    "Textbook content retrieval failed. Please try again.";
             case DocumentProcessingException processingFailure -> processingFailure.getMessage();
             case IllegalArgumentException invalidRequest -> invalidRequest.getMessage();
             default -> GENERIC_FAILURE;

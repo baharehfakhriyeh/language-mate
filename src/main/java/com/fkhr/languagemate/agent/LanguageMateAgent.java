@@ -72,10 +72,17 @@ public class LanguageMateAgent {
 
             AgentResponse toolOutcome = workflowOutcome.get();
             if (toolOutcome != null && toolOutcome.outcome() != AgentOutcome.COMPLETED) {
+                if (toolOutcome.outcome() == AgentOutcome.FAILED) {
+                    return toolOutcome;
+                }
                 return new AgentResponse(toolOutcome.outcome(), content, toolOutcome.pendingAnalysisId());
             }
             return requestService.completed(content);
         } catch (RuntimeException failure) {
+            AgentResponse toolOutcome = workflowOutcome.get();
+            if (toolOutcome != null && toolOutcome.outcome() == AgentOutcome.FAILED) {
+                return toolOutcome;
+            }
             return requestService.failed(failure);
         }
     }

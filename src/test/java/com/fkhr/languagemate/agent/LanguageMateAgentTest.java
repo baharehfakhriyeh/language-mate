@@ -5,7 +5,9 @@ import com.fkhr.languagemate.application.service.DocumentAnalysisPreparationResu
 import com.fkhr.languagemate.application.service.KnowledgeApplicationService;
 import com.fkhr.languagemate.application.settings.RuntimeSettingsSnapshot;
 import com.fkhr.languagemate.application.settings.SettingsManagement;
+import com.fkhr.languagemate.document.management.model.DocumentChunk;
 import com.fkhr.languagemate.integration.ai.AiChatClientProvider;
+import com.fkhr.languagemate.semantic.DocumentContentRetrievalException;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -15,6 +17,7 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 
@@ -76,6 +79,100 @@ class LanguageMateAgentTest {
         assertThat(response.outcome()).withFailMessage("Failure was: %s", requestService.failure)
                 .isEqualTo(AgentOutcome.COMPLETED);
         assertThat(response.message()).isEqualTo("Found grammar results.");
+    }
+
+    @Test
+    void givenTextbookQuestion_whenProcessing_thenRetrievesChunksAndPassesSourceContextToAnswerModel() {
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("search_document_content", """
+                        {"query":"past tense","documentId":null,"analysisId":null,"pageNumber":null,
+                         "lessonNumbers":null,"limit":5}
+                        """),
+                message("The passage describes the Perfekt tense (page 8)."));
+        KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
+        DocumentChunk chunk = new DocumentChunk(17L, 9L, "The Perfekt is used for past events.",
+                new float[0], "test", 3, 8, List.of(2), null);
+        when(knowledge.searchDocumentChunks("past tense", null, null, null, null, 5))
+                .thenReturn(List.of(chunk));
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
+
+        AgentResponse response = agent.process(new AgentRequest("What does my textbook say about past tense?"));
+
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel, times(2)).call(prompts.capture());
+        String answerPrompt = prompts.getAllValues().get(1).toString();
+        assertThat(answerPrompt).contains("The Perfekt is used for past events.", "analysisId", "pageNumber", "lessonNumbers");
+        assertThat(prompts.getAllValues().get(0).toString())
+                .contains("Follow tool results exactly")
+                .doesNotContain("search_document_content", "textbook retrieval", "Do not invent textbook details");
+        verify(knowledge).searchDocumentChunks("past tense", null, null, null, null, 5);
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
+        assertThat(response.message()).contains("page 8");
+    }
+
+    @Test
+    void givenNoTextbookMatches_whenProcessing_thenKeepsNoMatchesDistinctFromRetrievalFailure() {
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("search_document_content", """
+                        {"query":"subjunctive","documentId":null,"analysisId":null,"pageNumber":null,
+                         "lessonNumbers":null,"limit":5}
+                        """),
+                message("No relevant saved textbook content was found."));
+        KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
+        when(knowledge.searchDocumentChunks("subjunctive", null, null, null, null, 5)).thenReturn(List.of());
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
+
+        AgentResponse response = agent.process(new AgentRequest("What does my textbook say about subjunctive?"));
+
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel, times(2)).call(prompts.capture());
+        assertThat(prompts.getAllValues().get(1).toString()).contains("[]");
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
+        assertThat(response.message()).contains("No relevant saved textbook content was found");
+    }
+
+    @Test
+    void givenTextbookRetrievalFailure_whenProcessing_thenReturnsSpecificFailedOutcome() {
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("search_document_content", """
+                        {"query":"subjunctive","documentId":null,"analysisId":null,"pageNumber":null,
+                         "lessonNumbers":null,"limit":5}
+                        """),
+                message("Here is a guess about the textbook."));
+        KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
+        when(knowledge.searchDocumentChunks("subjunctive", null, null, null, null, 5))
+                .thenThrow(new DocumentContentRetrievalException(new IllegalStateException("storage unavailable")));
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
+
+        AgentResponse response = agent.process(new AgentRequest("What does my textbook say about subjunctive?"));
+
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.FAILED);
+        assertThat(response.message()).isEqualTo("Textbook content retrieval failed. Please try again.");
+        assertThat(response.message()).doesNotContain("guess");
     }
 
     @Test

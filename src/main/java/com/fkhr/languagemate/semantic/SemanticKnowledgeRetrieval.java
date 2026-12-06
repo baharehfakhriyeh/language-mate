@@ -70,8 +70,13 @@ public class SemanticKnowledgeRetrieval {
         if (limit <= 0) {
             throw new IllegalArgumentException("Search limit must be greater than zero.");
         }
-        return documentChunkSearchRepository.findSimilar(
-                aiEmbedding.embed(validateQuery(query)), documentId, analysisId, pageNumber, lessonNumbers, limit);
+        String validQuery = validateQuery(query);
+        try {
+            return documentChunkSearchRepository.findSimilar(
+                    aiEmbedding.embed(validQuery), documentId, analysisId, pageNumber, lessonNumbers, limit);
+        } catch (RuntimeException retrievalFailure) {
+            throw new DocumentContentRetrievalException(retrievalFailure);
+        }
     }
 
     private void validatePositiveFilter(Long value, String name) {

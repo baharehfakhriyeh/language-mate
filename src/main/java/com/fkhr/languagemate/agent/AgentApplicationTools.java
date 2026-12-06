@@ -6,6 +6,7 @@ import com.fkhr.languagemate.application.service.DocumentAnalysisRequest;
 import com.fkhr.languagemate.application.service.KnowledgeApplicationService;
 import com.fkhr.languagemate.document.management.model.DocumentChunk;
 import com.fkhr.languagemate.document.processing.DocumentScopeRequest;
+import com.fkhr.languagemate.semantic.DocumentContentRetrievalException;
 import com.fkhr.languagemate.knowledge.model.Grammar;
 import com.fkhr.languagemate.knowledge.model.Vocabulary;
 import org.springframework.ai.tool.annotation.Tool;
@@ -113,9 +114,14 @@ public class AgentApplicationTools {
 
     @Tool(
             name = "search_document_content",
-            description = "Search saved textbook content by semantic similarity. Apply any requested document, "
-                    + "analysis, page, or numeric lesson filters exactly; do not broaden the requested scope. "
-                    + "Results include analysis, page, lesson, and chunk metadata when available.")
+            description = "Use this tool before answering questions about textbook content. Search saved textbook "
+                    + "content by semantic similarity and apply any requested document, analysis, page, or numeric "
+                    + "lesson filters exactly; do not broaden the requested scope. Ground textbook claims only in "
+                    + "returned chunks and cite available page and lesson locations, or analysis and chunk references "
+                    + "when those are unavailable. If no chunks match, say no relevant saved textbook content was "
+                    + "found and that you cannot confirm what the textbook says; do not guess. If retrieval fails, "
+                    + "report that retrieval failed, not that no matches were found. Results include analysis, page, "
+                    + "lesson, and chunk metadata when available.")
     public List<DocumentChunk> searchDocumentContent(
             @ToolParam(description = "A concise semantic search query about the textbook content.") String query,
             @ToolParam(description = "Optional document ID filter.", required = false) Long documentId,
@@ -124,8 +130,13 @@ public class AgentApplicationTools {
             @ToolParam(description = "Optional numeric lesson number filters.", required = false)
                     List<Integer> lessonNumbers,
             @ToolParam(description = "Maximum number of matching chunks.") int limit) {
-        return knowledgeService.searchDocumentChunks(
-                query, documentId, analysisId, pageNumber, lessonNumbers, limit);
+        try {
+            return knowledgeService.searchDocumentChunks(
+                    query, documentId, analysisId, pageNumber, lessonNumbers, limit);
+        } catch (DocumentContentRetrievalException retrievalFailure) {
+            workflowOutcome.set(requestService.failed(retrievalFailure));
+            throw retrievalFailure;
+        }
     }
 
     private DocumentScopeRequest toScope(

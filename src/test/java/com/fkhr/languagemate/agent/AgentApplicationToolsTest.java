@@ -7,6 +7,7 @@ import com.fkhr.languagemate.application.service.KnowledgeApplicationService;
 import com.fkhr.languagemate.application.settings.RuntimeSettingsSnapshot;
 import com.fkhr.languagemate.application.settings.SettingsManagement;
 import com.fkhr.languagemate.document.management.model.DocumentChunk;
+import com.fkhr.languagemate.semantic.DocumentContentRetrievalException;
 import com.fkhr.languagemate.document.processing.DocumentScopeRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.support.ToolCallbacks;
@@ -133,6 +134,27 @@ class AgentApplicationToolsTest {
     }
 
     @Test
+    void givenDocumentContentTool_whenReadingItsDefinition_thenContainsTextbookSpecificGuidance() {
+        AgentApplicationTools tools = new AgentApplicationTools(
+                mock(DocumentAnalysisApplicationService.class), mock(KnowledgeApplicationService.class),
+                new AgentRequestContext("search", new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI)),
+                mock(AgentRequestService.class), new AtomicReference<>());
+
+        String description = java.util.Arrays.stream(ToolCallbacks.from(tools))
+                .filter(callback -> callback.getToolDefinition().name().equals("search_document_content"))
+                .findFirst()
+                .orElseThrow()
+                .getToolDefinition()
+                .description();
+
+        assertThat(description).contains(
+                "Use this tool before answering questions about textbook content",
+                "Ground textbook claims only in returned chunks",
+                "If no chunks match",
+                "If retrieval fails");
+    }
+
+    @Test
     void givenDocumentSearchToolCall_whenInvoked_thenDelegatesQueryAndScopeFilters() {
         DocumentAnalysisApplicationService documentService = mock(DocumentAnalysisApplicationService.class);
         KnowledgeApplicationService knowledgeService = mock(KnowledgeApplicationService.class);
@@ -149,5 +171,27 @@ class AgentApplicationToolsTest {
 
         verify(knowledgeService).searchDocumentChunks("past tense", 9L, 5L, 4, lessons, 6);
         verifyNoInteractions(documentService);
+    }
+
+    @Test
+    void givenDocumentRetrievalFailure_whenSearchToolIsInvoked_thenRecordsFailedOutcome() {
+        DocumentAnalysisApplicationService documentService = mock(DocumentAnalysisApplicationService.class);
+        KnowledgeApplicationService knowledgeService = mock(KnowledgeApplicationService.class);
+        AgentRequestService requestService = mock(AgentRequestService.class);
+        DocumentContentRetrievalException failure = new DocumentContentRetrievalException(
+                new IllegalStateException("database unavailable"));
+        AgentResponse failedResponse = AgentResponse.failed("Textbook content retrieval failed. Please try again.");
+        when(knowledgeService.searchDocumentChunks("past tense", null, null, null, null, 5)).thenThrow(failure);
+        when(requestService.failed(failure)).thenReturn(failedResponse);
+        AtomicReference<AgentResponse> outcome = new AtomicReference<>();
+        AgentApplicationTools tools = new AgentApplicationTools(documentService, knowledgeService,
+                new AgentRequestContext("Find this in the book", new RuntimeSettingsSnapshot(
+                        1, SettingsManagement.ChatProvider.GEMINI)), requestService, outcome);
+
+        org.junit.jupiter.api.Assertions.assertThrows(DocumentContentRetrievalException.class,
+                () -> tools.searchDocumentContent("past tense", null, null, null, null, 5));
+
+        assertThat(outcome.get()).isSameAs(failedResponse);
+        verify(requestService).failed(failure);
     }
 }
