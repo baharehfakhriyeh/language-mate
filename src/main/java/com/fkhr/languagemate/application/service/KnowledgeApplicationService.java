@@ -1,6 +1,7 @@
 package com.fkhr.languagemate.application.service;
 
 import com.fkhr.languagemate.application.settings.SettingsManagement;
+import com.fkhr.languagemate.document.management.model.DocumentChunk;
 import com.fkhr.languagemate.knowledge.GrammarManagement;
 import com.fkhr.languagemate.knowledge.VocabularyManagement;
 import com.fkhr.languagemate.knowledge.model.Grammar;
@@ -66,5 +67,16 @@ public class KnowledgeApplicationService {
     public List<Grammar> searchGrammar(
             int languageId, String query, Long analysisId, Integer lessonNumber, int limit) {
         return semanticRetrieval.searchGrammar(query, languageId, analysisId, lessonNumber, limit);
+    }
+
+    public List<DocumentChunk> searchDocumentChunks(
+            String query,
+            Long documentId,
+            Long analysisId,
+            Integer pageNumber,
+            List<Integer> lessonNumbers,
+            int limit) {
+        return semanticRetrieval.searchDocumentChunks(
+                query, documentId, analysisId, pageNumber, lessonNumbers, limit);
     }
 }

@@ -4,6 +4,7 @@ import com.fkhr.languagemate.application.service.DocumentAnalysisApplicationServ
 import com.fkhr.languagemate.application.service.DocumentAnalysisPreparationResult;
 import com.fkhr.languagemate.application.service.DocumentAnalysisRequest;
 import com.fkhr.languagemate.application.service.KnowledgeApplicationService;
+import com.fkhr.languagemate.document.management.model.DocumentChunk;
 import com.fkhr.languagemate.document.processing.DocumentScopeRequest;
 import com.fkhr.languagemate.knowledge.model.Grammar;
 import com.fkhr.languagemate.knowledge.model.Vocabulary;
@@ -108,6 +109,23 @@ public class AgentApplicationTools {
             @ToolParam(description = "Maximum number of matches.") int limit) {
         return knowledgeService.searchGrammar(requestContext.settings().activeLanguageId(),
                 query, analysisId, lessonNumber, limit);
+    }
+
+    @Tool(
+            name = "search_document_content",
+            description = "Search saved textbook content by semantic similarity. Apply any requested document, "
+                    + "analysis, page, or numeric lesson filters exactly; do not broaden the requested scope. "
+                    + "Results include analysis, page, lesson, and chunk metadata when available.")
+    public List<DocumentChunk> searchDocumentContent(
+            @ToolParam(description = "A concise semantic search query about the textbook content.") String query,
+            @ToolParam(description = "Optional document ID filter.", required = false) Long documentId,
+            @ToolParam(description = "Optional document analysis ID filter.", required = false) Long analysisId,
+            @ToolParam(description = "Optional page number filter.", required = false) Integer pageNumber,
+            @ToolParam(description = "Optional numeric lesson number filters.", required = false)
+                    List<Integer> lessonNumbers,
+            @ToolParam(description = "Maximum number of matching chunks.") int limit) {
+        return knowledgeService.searchDocumentChunks(
+                query, documentId, analysisId, pageNumber, lessonNumbers, limit);
     }
 
     private DocumentScopeRequest toScope(

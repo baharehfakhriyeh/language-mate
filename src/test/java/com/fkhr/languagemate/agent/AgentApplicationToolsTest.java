@@ -6,6 +6,7 @@ import com.fkhr.languagemate.application.service.DocumentAnalysisRequest;
 import com.fkhr.languagemate.application.service.KnowledgeApplicationService;
 import com.fkhr.languagemate.application.settings.RuntimeSettingsSnapshot;
 import com.fkhr.languagemate.application.settings.SettingsManagement;
+import com.fkhr.languagemate.document.management.model.DocumentChunk;
 import com.fkhr.languagemate.document.processing.DocumentScopeRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.support.ToolCallbacks;
@@ -128,6 +129,25 @@ class AgentApplicationToolsTest {
         assertThat(ToolCallbacks.from(tools))
                 .extracting(callback -> callback.getToolDefinition().name())
                 .containsExactlyInAnyOrder("prepare_document_analysis", "find_vocabulary", "find_grammar",
-                        "search_vocabulary", "search_grammar");
+                        "search_vocabulary", "search_grammar", "search_document_content");
+    }
+
+    @Test
+    void givenDocumentSearchToolCall_whenInvoked_thenDelegatesQueryAndScopeFilters() {
+        DocumentAnalysisApplicationService documentService = mock(DocumentAnalysisApplicationService.class);
+        KnowledgeApplicationService knowledgeService = mock(KnowledgeApplicationService.class);
+        List<Integer> lessons = List.of(2, 3);
+        List<DocumentChunk> expected = List.of(new DocumentChunk(
+                8L, 5L, "passage", new float[0], "test", 0, 4, lessons, null));
+        when(knowledgeService.searchDocumentChunks("past tense", 9L, 5L, 4, lessons, 6)).thenReturn(expected);
+        AgentApplicationTools tools = new AgentApplicationTools(documentService, knowledgeService,
+                new AgentRequestContext("Find this in the book", new RuntimeSettingsSnapshot(
+                        1, SettingsManagement.ChatProvider.GEMINI)),
+                mock(AgentRequestService.class), new AtomicReference<>());
+
+        assertThat(tools.searchDocumentContent("past tense", 9L, 5L, 4, lessons, 6)).isSameAs(expected);
+
+        verify(knowledgeService).searchDocumentChunks("past tense", 9L, 5L, 4, lessons, 6);
+        verifyNoInteractions(documentService);
     }
 }
