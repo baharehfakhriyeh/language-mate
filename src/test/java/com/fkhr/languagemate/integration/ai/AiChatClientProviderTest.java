@@ -1,6 +1,9 @@
 package com.fkhr.languagemate.integration.ai;
 
 import com.fkhr.languagemate.application.settings.SettingsManagement.ChatProvider;
+import com.google.genai.errors.ApiException;
+import com.openai.errors.BadRequestException;
+import com.openai.errors.OpenAIServiceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
@@ -15,9 +18,12 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -33,7 +40,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Optional;
 
+@ExtendWith(OutputCaptureExtension.class)
 class AiChatClientProviderTest {
 
     private ChatModel geminiChatModel;
@@ -97,8 +106,10 @@ class AiChatClientProviderTest {
     @Test
     void wrapsGeminiChatFailureWithoutExposingProviderDetails() {
         String fakeCredential = "test-gemini-secret";
+        RuntimeException geminiChatModelFailure =
+                new RuntimeException("401 Unauthorized apiKey=" + fakeCredential);
         when(geminiChatModel.call(any(Prompt.class)))
-                .thenThrow(new RuntimeException("401 Unauthorized apiKey=" + fakeCredential));
+                .thenThrow(geminiChatModelFailure);
 
         AiProviderException exception = assertThrows(AiProviderException.class,
                 () -> complete(provider.clientFor(ChatProvider.GEMINI), "Explain this sentence"));
@@ -108,15 +119,55 @@ class AiChatClientProviderTest {
         assertEquals("chat", exception.operation());
         assertFalse(exception.getMessage().contains(fakeCredential));
         assertFalse(exception.toString().contains(fakeCredential));
-        assertNull(exception.getCause());
+        assertSame(geminiChatModelFailure, exception.getCause());
         verifyNoInteractions(groqChatModel);
+    }
+
+    @Test
+    void givenGoogleApiFailure_whenCallingGemini_thenLogsProviderStatusWithoutSensitiveMessage(
+            CapturedOutput output) {
+        String sensitiveMessage = "quota response includes user document text and apiKey=test-secret";
+        ApiException googleFailure = new ApiException(429, "RESOURCE_EXHAUSTED", sensitiveMessage);
+        when(geminiChatModel.call(any(Prompt.class))).thenThrow(googleFailure);
+
+        AiProviderException exception = assertThrows(AiProviderException.class,
+                () -> complete(provider.clientFor(ChatProvider.GEMINI), "private document content"));
+
+        assertSame(googleFailure, exception.getCause());
+        assertFalse(output.getOut().contains("test-secret"));
+        assertFalse(output.getOut().contains("user document text"));
+        assertFalse(output.getOut().contains("private document content"));
+        assertTrue(output.getOut().contains("rootCauseClass=com.google.genai.errors.ApiException"));
+        assertTrue(output.getOut().contains("providerStatus=RESOURCE_EXHAUSTED"));
+        assertTrue(output.getOut().contains("providerCode=429"));
+    }
+
+    @Test
+    void givenOpenAiCompatibleApiFailure_whenCallingGroq_thenLogsSafeProviderDetails(CapturedOutput output) {
+        OpenAIServiceException providerFailure = mock(BadRequestException.class);
+        when(providerFailure.statusCode()).thenReturn(400);
+        when(providerFailure.type()).thenReturn(Optional.of("invalid_request_error"));
+        when(providerFailure.code()).thenReturn(Optional.of("tool_use_failed"));
+        when(groqChatModel.call(any(Prompt.class))).thenThrow(providerFailure);
+
+        AiProviderException exception = assertThrows(AiProviderException.class,
+                () -> complete(provider.clientFor(ChatProvider.GROQ), "private document content"));
+
+        assertSame(providerFailure, exception.getCause());
+        assertFalse(output.getOut().contains("private document content"));
+        assertTrue(output.getOut().contains("rootCauseClass=com.openai.errors.BadRequestException"));
+        assertTrue(output.getOut().contains("providerHttpStatus=400"));
+        assertTrue(output.getOut().contains("providerErrorType=invalid_request_error"));
+        assertTrue(output.getOut().contains("providerErrorCode=tool_use_failed"));
     }
 
     @Test
     void wrapsGroqChatFailureWithoutExposingProviderDetails() {
         String fakeCredential = "test-groq-secret";
+        RuntimeException groqChatModelFailure =
+                new RuntimeException("429 rate limit Authorization=Bearer " + fakeCredential);
         when(groqChatModel.call(any(Prompt.class)))
-                .thenThrow(new RuntimeException("429 rate limit Authorization=Bearer " + fakeCredential));
+                .thenThrow(groqChatModelFailure);
 
         AiProviderException exception = assertThrows(AiProviderException.class,
                 () -> complete(provider.clientFor(ChatProvider.GROQ), "Explain this sentence"));
@@ -126,7 +177,7 @@ class AiChatClientProviderTest {
         assertEquals("chat", exception.operation());
         assertFalse(exception.getMessage().contains(fakeCredential));
         assertFalse(exception.toString().contains(fakeCredential));
-        assertNull(exception.getCause());
+        assertSame(groqChatModelFailure, exception.getCause());
         verifyNoInteractions(geminiChatModel);
     }
 

@@ -44,7 +44,23 @@ class LanguageMateMcpToolsTest {
     }
 
     @Test
-    void givenFailedAgentResponse_whenInvoked_thenReturnsSanitizedFailure() {
+    void givenSafeProviderFailure_whenInvoked_thenReturnsActionableSanitizedFailure() {
+        LanguageMateAgent agent = mock(LanguageMateAgent.class);
+        when(agent.process(new AgentRequest("request")))
+                .thenReturn(AgentResponse.failed(
+                        "Gemini chat request failed. Check provider credentials, model configuration, rate limits, "
+                                + "network connectivity, and service availability."));
+        LanguageMateMcpTools tools = tools(agent, mock(DocumentMetadataApplicationService.class),
+                mock(AnalysisApprovalService.class), mock(SettingsApplicationService.class));
+
+        assertThat(tools.processRequest("request"))
+                .isEqualTo(AgentResponse.failed(
+                        "Gemini chat request failed. Check provider credentials, model configuration, rate limits, "
+                                + "network connectivity, and service availability."));
+    }
+
+    @Test
+    void givenUnexpectedAgentFailure_whenInvoked_thenHidesInternalDetails() {
         LanguageMateAgent agent = mock(LanguageMateAgent.class);
         when(agent.process(new AgentRequest("request")))
                 .thenReturn(AgentResponse.failed("sensitive provider detail"));

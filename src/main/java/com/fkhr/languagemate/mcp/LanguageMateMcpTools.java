@@ -46,9 +46,17 @@ public class LanguageMateMcpTools {
             @McpToolParam(description = "Natural-language user request") String request) {
         AgentResponse response = agent.process(new AgentRequest(request));
         if (response.outcome() == com.fkhr.languagemate.agent.AgentOutcome.FAILED) {
+            if (isSafeProviderFailure(response.message())) {
+                return response;
+            }
             return AgentResponse.failed(GENERIC_FAILURE);
         }
         return response;
+    }
+
+    private static boolean isSafeProviderFailure(String message) {
+        return message != null && (message.startsWith("Gemini chat request failed.")
+                || message.startsWith("Groq chat request failed."));
     }
 
     @McpTool(name = "get_document_metadata",

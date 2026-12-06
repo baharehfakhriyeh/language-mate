@@ -12,8 +12,9 @@ public final class AiProviderException extends RuntimeException {
     private final String operation;
     private final FailureType failureType;
 
-    private AiProviderException(String provider, String operation, FailureType failureType, String safeMessage) {
-        super(safeMessage);
+    private AiProviderException(
+            String provider, String operation, FailureType failureType, String safeMessage, Throwable cause) {
+        super(safeMessage, cause);
         this.provider = provider;
         this.operation = operation;
         this.failureType = failureType;
@@ -23,18 +24,25 @@ public final class AiProviderException extends RuntimeException {
         return new AiProviderException(provider, operation, FailureType.REQUEST_FAILED,
                 "%s %s request failed. Check provider credentials, model configuration, rate limits, "
                         .formatted(provider, operation)
-                        + "network connectivity, and service availability.");
+                        + "network connectivity, and service availability.", null);
+    }
+
+    static AiProviderException requestFailed(String provider, String operation, Throwable cause) {
+        return new AiProviderException(provider, operation, FailureType.REQUEST_FAILED,
+                "%s %s request failed. Check provider credentials, model configuration, rate limits, "
+                        .formatted(provider, operation)
+                        + "network connectivity, and service availability.", cause);
     }
 
     static AiProviderException configurationInvalid(String provider, String operation) {
         return new AiProviderException(provider, operation, FailureType.CONFIGURATION_INVALID,
                 "%s %s configuration is invalid. Check the configured credentials, model name, and provider settings."
-                        .formatted(provider, operation));
+                        .formatted(provider, operation), null);
     }
 
     static AiProviderException invalidResponse(String provider, String operation, String safeDetails) {
         return new AiProviderException(provider, operation, FailureType.INVALID_RESPONSE,
-                "%s returned an invalid %s response: %s".formatted(provider, operation, safeDetails));
+                "%s returned an invalid %s response: %s".formatted(provider, operation, safeDetails), null);
     }
 
     public String provider() {

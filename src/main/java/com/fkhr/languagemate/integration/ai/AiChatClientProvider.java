@@ -2,6 +2,10 @@ package com.fkhr.languagemate.integration.ai;
 
 import com.fkhr.languagemate.application.settings.SettingsManagement;
 import com.google.genai.Client;
+import com.google.genai.errors.ApiException;
+import com.openai.errors.OpenAIServiceException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
@@ -22,6 +26,8 @@ import java.util.Objects;
 @Component
 @EnableConfigurationProperties(AiProviderProperties.class)
 public class AiChatClientProvider {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(AiChatClientProvider.class);
 
     private final ChatClient geminiChatClient;
     private final ChatClient groqChatClient;
@@ -100,8 +106,32 @@ public class AiChatClientProvider {
             } catch (AiProviderException exception) {
                 throw exception;
             } catch (RuntimeException exception) {
-                throw AiProviderException.requestFailed(provider, "chat");
+                Throwable rootCause = rootCause(exception);
+                if (rootCause instanceof ApiException apiException) {
+                    LOGGER.warn("{} chat request failed; exceptionClass={}, rootCauseClass={}, "
+                                    + "providerStatus={}, providerCode={}",
+                            provider, exception.getClass().getName(), rootCause.getClass().getName(),
+                            apiException.status(), apiException.code());
+                } else if (rootCause instanceof OpenAIServiceException openAiException) {
+                    LOGGER.warn("{} chat request failed; exceptionClass={}, rootCauseClass={}, "
+                                    + "providerHttpStatus={}, providerErrorType={}, providerErrorCode={}",
+                            provider, exception.getClass().getName(), rootCause.getClass().getName(),
+                            openAiException.statusCode(), openAiException.type().orElse("n/a"),
+                            openAiException.code().orElse("n/a"));
+                } else {
+                    LOGGER.warn("{} chat request failed; exceptionClass={}, rootCauseClass={}",
+                            provider, exception.getClass().getName(), rootCause.getClass().getName());
+                }
+                throw AiProviderException.requestFailed(provider, "chat", exception);
             }
+        }
+
+        private static Throwable rootCause(Throwable failure) {
+            Throwable root = failure;
+            while (root.getCause() != null && root.getCause() != root) {
+                root = root.getCause();
+            }
+            return root;
         }
 
         @Override
