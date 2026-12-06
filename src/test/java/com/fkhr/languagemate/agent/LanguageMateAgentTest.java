@@ -51,6 +51,10 @@ class LanguageMateAgentTest {
         assertThat(response.message()).isEqualTo("Here is the explanation.");
         verify(provider).clientFor(SettingsManagement.ChatProvider.GROQ);
         verify(requestSpec).tools(any(Object[].class));
+        ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
+        verify(requestSpec).system(systemPrompt.capture());
+        assertThat(systemPrompt.getValue()).contains("active learning language for this request is English",
+                "Respond in the active learning language");
     }
 
     @Test
@@ -75,6 +79,11 @@ class LanguageMateAgentTest {
         AgentResponse response = agent.process(new AgentRequest("Find my saved grammar"));
 
         verify(chatModel, times(3)).call(any(Prompt.class));
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel, times(3)).call(prompts.capture());
+        assertThat(prompts.getAllValues().get(0).toString())
+                .contains("active learning language for this request is German",
+                        "Respond in the active learning language");
         verify(knowledge, times(2)).findGrammar(1, null, null);
         assertThat(response.outcome()).withFailMessage("Failure was: %s", requestService.failure)
                 .isEqualTo(AgentOutcome.COMPLETED);
@@ -145,6 +154,67 @@ class LanguageMateAgentTest {
         assertThat(prompts.getAllValues().get(1).toString()).contains("[]");
         assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
         assertThat(response.message()).contains("No relevant saved textbook content was found");
+    }
+
+    @Test
+    void givenCombinedQuestionWithTextbookEvidence_whenProcessing_thenReturnsSeparatedSources() {
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(2, SettingsManagement.ChatProvider.GEMINI);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("search_document_content", """
+                        {"query":"Perfekt tense","documentId":null,"analysisId":null,"pageNumber":null,
+                         "lessonNumbers":null,"limit":5}
+                        """),
+                message("From your textbook: Perfekt describes past events (page 8).\n"
+                        + "Additional general examples: Ich habe gelernt. Wir sind gekommen."));
+        KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
+        when(knowledge.searchDocumentChunks("Perfekt tense", null, null, null, null, 5))
+                .thenReturn(List.of(new DocumentChunk(17L, 9L, "Perfekt describes past events.",
+                        new float[0], "test", 3, 8, List.of(2), null)));
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
+
+        AgentResponse response = agent.process(new AgentRequest(
+                "Explain Perfekt using my textbook and give me some extra examples."));
+
+        verify(knowledge).searchDocumentChunks("Perfekt tense", null, null, null, null, 5);
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
+        assertThat(response.message()).contains("From your textbook", "Additional general examples");
+    }
+
+    @Test
+    void givenCombinedQuestionWithoutTextbookMatches_whenProcessing_thenKeepsGeneralAnswerSeparate() {
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("search_document_content", """
+                        {"query":"Konjunktiv II","documentId":null,"analysisId":null,"pageNumber":null,
+                         "lessonNumbers":null,"limit":5}
+                        """),
+                message("From your textbook: I couldn't find relevant saved content to confirm this.\n"
+                        + "General explanation: Konjunktiv II can express hypothetical situations."));
+        KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
+        when(knowledge.searchDocumentChunks("Konjunktiv II", null, null, null, null, 5)).thenReturn(List.of());
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
+
+        AgentResponse response = agent.process(new AgentRequest(
+                "What does my textbook say about Konjunktiv II, and what is it generally used for?"));
+
+        verify(knowledge).searchDocumentChunks("Konjunktiv II", null, null, null, null, 5);
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
+        assertThat(response.message()).contains("couldn't find relevant saved content", "General explanation")
+                .doesNotContain("The textbook says Konjunktiv II expresses hypothetical situations");
     }
 
     @Test

@@ -121,7 +121,11 @@ public class AgentApplicationTools {
                     + "when those are unavailable. If no chunks match, say no relevant saved textbook content was "
                     + "found and that you cannot confirm what the textbook says; do not guess. If retrieval fails, "
                     + "report that retrieval failed, not that no matches were found. Results include analysis, page, "
-                    + "lesson, and chunk metadata when available.")
+                    + "lesson, and chunk metadata when available. For requests that also ask for general-language "
+                    + "explanations or examples, clearly label textbook-supported information separately from "
+                    + "additional general knowledge. If no chunks match, you may still answer the general part, but "
+                    + "must say that the textbook content could not be confirmed and must not attribute general "
+                    + "knowledge to the textbook.")
     public List<DocumentChunk> searchDocumentContent(
             @ToolParam(description = "A concise semantic search query about the textbook content.") String query,
             @ToolParam(description = "Optional document ID filter.", required = false) Long documentId,

@@ -151,7 +151,9 @@ class AgentApplicationToolsTest {
                 "Use this tool before answering questions about textbook content",
                 "Ground textbook claims only in returned chunks",
                 "If no chunks match",
-                "If retrieval fails");
+                "If retrieval fails",
+                "clearly label textbook-supported information separately",
+                "must not attribute general knowledge to the textbook");
     }
 
     @Test
