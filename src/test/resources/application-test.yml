@@ -18,6 +18,10 @@ spring:
       server:
         enabled: false
 
+logging:
+  file:
+    name: target/language-mate-test.log
+
 languagemate:
   google:
     drive:

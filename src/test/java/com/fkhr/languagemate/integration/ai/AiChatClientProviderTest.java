@@ -134,12 +134,12 @@ class AiChatClientProviderTest {
                 () -> complete(provider.clientFor(ChatProvider.GEMINI), "private document content"));
 
         assertSame(googleFailure, exception.getCause());
-        assertFalse(output.getOut().contains("test-secret"));
-        assertFalse(output.getOut().contains("user document text"));
-        assertFalse(output.getOut().contains("private document content"));
-        assertTrue(output.getOut().contains("rootCauseClass=com.google.genai.errors.ApiException"));
-        assertTrue(output.getOut().contains("providerStatus=RESOURCE_EXHAUSTED"));
-        assertTrue(output.getOut().contains("providerCode=429"));
+        assertFalse(output.getAll().contains("test-secret"));
+        assertFalse(output.getAll().contains("user document text"));
+        assertFalse(output.getAll().contains("private document content"));
+        assertTrue(output.getAll().contains("rootCauseClass=com.google.genai.errors.ApiException"));
+        assertTrue(output.getAll().contains("providerStatus=RESOURCE_EXHAUSTED"));
+        assertTrue(output.getAll().contains("providerCode=429"));
     }
 
     @Test
@@ -154,11 +154,11 @@ class AiChatClientProviderTest {
                 () -> complete(provider.clientFor(ChatProvider.GROQ), "private document content"));
 
         assertSame(providerFailure, exception.getCause());
-        assertFalse(output.getOut().contains("private document content"));
-        assertTrue(output.getOut().contains("rootCauseClass=com.openai.errors.BadRequestException"));
-        assertTrue(output.getOut().contains("providerHttpStatus=400"));
-        assertTrue(output.getOut().contains("providerErrorType=invalid_request_error"));
-        assertTrue(output.getOut().contains("providerErrorCode=tool_use_failed"));
+        assertFalse(output.getAll().contains("private document content"));
+        assertTrue(output.getAll().contains("rootCauseClass=com.openai.errors.BadRequestException"));
+        assertTrue(output.getAll().contains("providerHttpStatus=400"));
+        assertTrue(output.getAll().contains("providerErrorType=invalid_request_error"));
+        assertTrue(output.getAll().contains("providerErrorCode=tool_use_failed"));
     }
 
     @Test
