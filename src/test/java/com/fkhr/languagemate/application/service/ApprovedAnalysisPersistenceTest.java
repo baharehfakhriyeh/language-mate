@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,6 +41,12 @@ class ApprovedAnalysisPersistenceTest {
                     analysis.lessonNumbers(), analysis.wholeDocument(), analysis.createdAt());
         });
         when(vocabularyManagement.resolveWordTypeId("NOUN")).thenReturn(7L);
+        when(vocabularyManagement.createWithPreparedEmbeddingIfAbsent(any(), any(), any()))
+                .thenReturn(Optional.of(new Vocabulary(1L, 1, 7L, 42L, "Haus", "haus", "das", "Häuser",
+                        List.of("house"), List.of(), null, null)));
+        when(grammarManagement.createWithPreparedEmbeddingIfAbsent(any(), any(), any()))
+                .thenReturn(Optional.of(new Grammar(1L, 1, 42L, "Word order", "word order",
+                        "Explanation", null, null)));
         ApprovedAnalysisPersistence persistence = new ApprovedAnalysisPersistence(
                 documentManagement, vocabularyManagement, grammarManagement);
         PendingAnalysis pending = pendingAnalysis();
@@ -66,7 +73,7 @@ class ApprovedAnalysisPersistenceTest {
 
         ArgumentCaptor<Vocabulary> vocabularyCaptor = ArgumentCaptor.forClass(Vocabulary.class);
         ArgumentCaptor<float[]> vocabularyEmbeddingCaptor = ArgumentCaptor.forClass(float[].class);
-        verify(vocabularyManagement).createWithPreparedEmbedding(
+        verify(vocabularyManagement).createWithPreparedEmbeddingIfAbsent(
                 vocabularyCaptor.capture(), vocabularyEmbeddingCaptor.capture(), org.mockito.ArgumentMatchers.eq("vocab-model"));
         assertEquals(7L, vocabularyCaptor.getValue().wordTypeId());
         assertEquals(42L, vocabularyCaptor.getValue().analysisId());
@@ -75,7 +82,7 @@ class ApprovedAnalysisPersistenceTest {
 
         ArgumentCaptor<Grammar> grammarCaptor = ArgumentCaptor.forClass(Grammar.class);
         ArgumentCaptor<float[]> grammarEmbeddingCaptor = ArgumentCaptor.forClass(float[].class);
-        verify(grammarManagement).createWithPreparedEmbedding(
+        verify(grammarManagement).createWithPreparedEmbeddingIfAbsent(
                 grammarCaptor.capture(), grammarEmbeddingCaptor.capture(), org.mockito.ArgumentMatchers.eq("grammar-model"));
         assertEquals(42L, grammarCaptor.getValue().analysisId());
         assertEquals("Word order", grammarCaptor.getValue().title());

@@ -77,6 +77,21 @@ class GrammarManagementTest {
     }
 
     @Test
+    void givenExistingPreparedGrammar_whenCreatingIfAbsent_thenSkipsWithoutSavingEmbedding() {
+        Grammar input = grammar(null, "  Present   Perfect ", "A tense.", null);
+        when(repository.findByLanguageIdAndNormalizedTitle(1, "present perfect"))
+                .thenReturn(Optional.of(grammar(11L, "Present Perfect", "Existing tense.", null)));
+
+        Optional<Grammar> saved = management.createWithPreparedEmbeddingIfAbsent(
+                input, new float[]{0.2f, 0.8f}, "prepared-model");
+
+        assertEquals(Optional.empty(), saved);
+        verify(repository, never()).save(any());
+        verify(embeddingRepository, never()).save(any());
+        verify(aiEmbedding, never()).embed(any());
+    }
+
+    @Test
     void givenGrammarWithoutLanguage_whenCreate_thenRejectsWithoutSaving() {
         Grammar input = new Grammar(null, 0, null, "Rule", null, "Explanation", null, null);
 

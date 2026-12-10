@@ -83,6 +83,21 @@ class VocabularyManagementTest {
     }
 
     @Test
+    void givenExistingPreparedVocabulary_whenCreatingIfAbsent_thenSkipsWithoutSavingEmbedding() {
+        Vocabulary input = vocabulary(null, "  Guten   Tag ", List.of("good day"), List.of(), null);
+        when(repository.findByLanguageIdAndNormalizedWordAndWordTypeId(1, "guten tag", 2L))
+                .thenReturn(Optional.of(vocabulary(11L, "Guten Tag", List.of("good day"), List.of(), null)));
+
+        Optional<Vocabulary> saved = management.createWithPreparedEmbeddingIfAbsent(
+                input, new float[]{0.25f, 0.75f}, "prepared-model");
+
+        assertEquals(Optional.empty(), saved);
+        verify(repository, never()).save(any());
+        verify(embeddingRepository, never()).save(any());
+        verify(aiEmbedding, never()).embed(any());
+    }
+
+    @Test
     void givenWordTypeName_whenResolving_thenUsesNormalizedReferenceName() {
         when(wordTypeRepository.findIdByName("NOUN")).thenReturn(Optional.of(7L));
 

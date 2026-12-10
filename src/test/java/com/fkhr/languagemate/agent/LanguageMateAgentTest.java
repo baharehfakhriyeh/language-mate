@@ -403,7 +403,7 @@ class LanguageMateAgentTest {
                 new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI));
         AiChatClientProvider provider = mock(AiChatClientProvider.class);
         when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI))
-                .thenThrow(new IllegalStateException("secret configuration detail"));
+                .thenThrow(new IllegalStateException("secret configuration explanation"));
         LanguageMateAgent agent = new LanguageMateAgent(provider,
                 mock(DocumentAnalysisApplicationService.class), mock(KnowledgeApplicationService.class), requestService);
 

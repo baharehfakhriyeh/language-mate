@@ -62,7 +62,8 @@ public class ApprovedAnalysisPersistence {
                 .toList();
         documentManagement.saveChunks(chunks);
 
-        prepared.vocabulary().forEach(candidate -> {
+        int savedVocabularyCount = 0;
+        for (PreparedDocumentAnalysis.PreparedVocabulary candidate : prepared.vocabulary()) {
             long wordTypeId = vocabularyManagement.resolveWordTypeId(candidate.wordType());
             Vocabulary vocabulary = new Vocabulary(
                     null,
@@ -77,11 +78,14 @@ public class ApprovedAnalysisPersistence {
                     candidate.examples(),
                     null,
                     null);
-            vocabularyManagement.createWithPreparedEmbedding(
-                    vocabulary, candidate.embedding(), candidate.embeddingModel());
-        });
+            if (vocabularyManagement.createWithPreparedEmbeddingIfAbsent(
+                    vocabulary, candidate.embedding(), candidate.embeddingModel()).isPresent()) {
+                savedVocabularyCount++;
+            }
+        }
 
-        prepared.grammar().forEach(candidate -> {
+        int savedGrammarCount = 0;
+        for (PreparedDocumentAnalysis.PreparedGrammar candidate : prepared.grammar()) {
             Grammar grammar = new Grammar(
                     null,
                     prepared.languageId(),
@@ -91,12 +95,14 @@ public class ApprovedAnalysisPersistence {
                     candidate.explanation(),
                     null,
                     null);
-            grammarManagement.createWithPreparedEmbedding(
-                    grammar, candidate.embedding(), candidate.embeddingModel());
-        });
+            if (grammarManagement.createWithPreparedEmbeddingIfAbsent(
+                    grammar, candidate.embedding(), candidate.embeddingModel()).isPresent()) {
+                savedGrammarCount++;
+            }
+        }
 
         return new AnalysisApprovalResult(
-                analysisId, chunks.size(), prepared.vocabulary().size(), prepared.grammar().size());
+                analysisId, chunks.size(), savedVocabularyCount, savedGrammarCount);
     }
 
     private DocumentChunk toDocumentChunk(

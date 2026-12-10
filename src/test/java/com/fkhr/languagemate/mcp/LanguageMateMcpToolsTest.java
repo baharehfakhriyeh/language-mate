@@ -63,7 +63,7 @@ class LanguageMateMcpToolsTest {
     void givenUnexpectedAgentFailure_whenInvoked_thenHidesInternalDetails() {
         LanguageMateAgent agent = mock(LanguageMateAgent.class);
         when(agent.process(new AgentRequest("request")))
-                .thenReturn(AgentResponse.failed("sensitive provider detail"));
+                .thenReturn(AgentResponse.failed("sensitive provider explanation"));
         LanguageMateMcpTools tools = tools(agent, mock(DocumentMetadataApplicationService.class),
                 mock(AnalysisApprovalService.class), mock(SettingsApplicationService.class));
 
@@ -171,7 +171,7 @@ class LanguageMateMcpToolsTest {
     @Test
     void givenApprovalPersistenceFailure_whenInvoked_thenReturnsSanitizedFailure() {
         AnalysisApprovalService approvalService = mock(AnalysisApprovalService.class);
-        when(approvalService.approve("pending-1")).thenThrow(new IllegalStateException("database password detail"));
+        when(approvalService.approve("pending-1")).thenThrow(new IllegalStateException("database password explanation"));
         LanguageMateMcpTools tools = tools(mock(LanguageMateAgent.class),
                 mock(DocumentMetadataApplicationService.class), approvalService,
                 mock(SettingsApplicationService.class));
@@ -180,7 +180,7 @@ class LanguageMateMcpToolsTest {
 
         assertThat(response.status()).isEqualTo("FAILED");
         assertThat(response.errorCode()).isEqualTo("CONFLICT_OR_PERSISTENCE_ERROR");
-        assertThat(response.message()).doesNotContain("database password detail");
+        assertThat(response.message()).doesNotContain("database password explanation");
     }
 
     @Test

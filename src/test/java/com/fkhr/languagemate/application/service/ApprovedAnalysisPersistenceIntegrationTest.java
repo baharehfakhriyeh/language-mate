@@ -14,6 +14,7 @@ import com.fkhr.languagemate.document.processing.DocumentScopeRequest;
 import com.fkhr.languagemate.document.processing.PreparedDocumentChunk;
 import com.fkhr.languagemate.integration.googledrive.DriveFileMetadata;
 import com.fkhr.languagemate.knowledge.model.Grammar;
+import com.fkhr.languagemate.knowledge.model.Vocabulary;
 import com.fkhr.languagemate.knowledge.repository.GrammarEmbeddingRepository;
 import com.fkhr.languagemate.knowledge.repository.GrammarRepository;
 import com.fkhr.languagemate.knowledge.repository.VocabularyEmbeddingRepository;
@@ -115,14 +116,10 @@ class ApprovedAnalysisPersistenceIntegrationTest {
     }
 
     @Test
-    void givenKnowledgeUniquenessFailure_whenApproving_thenRollsBackAllWritesAndRestoresPendingItem() {
+    void givenInvalidGrammar_whenApproving_thenRollsBackAllWritesAndRestoresPendingItem() {
         String suffix = UUID.randomUUID().toString();
         String driveFileId = "approval-rollback-" + suffix;
-        String duplicateTitle = "duplicate-rule-" + suffix;
-        String normalizedTitle = duplicateTitle.toLowerCase(Locale.ROOT);
-        Grammar existingGrammar = grammarRepository.save(new Grammar(
-                null, 1, null, duplicateTitle, normalizedTitle, "Existing explanation", null, Instant.now()));
-        PendingAnalysis pending = register(driveFileId, "word-" + suffix, duplicateTitle);
+        PendingAnalysis pending = register(driveFileId, "word-" + suffix, " ");
 
         try {
             assertThrows(IllegalArgumentException.class, () -> approvalService.approve(pending.id()));
@@ -135,17 +132,59 @@ class ApprovedAnalysisPersistenceIntegrationTest {
                     1, ("word-" + suffix).toLowerCase(Locale.ROOT),
                     wordTypeRepository.findIdByName("NOUN").orElseThrow()).isEmpty());
         } finally {
-            grammarRepository.deleteById(existingGrammar.id());
             cleanup(driveFileId, pending.id());
         }
     }
 
+    @Test
+    void givenMixedExistingAndNewVocabulary_whenApproving_thenSkipsDuplicateAndPersistsRemainingAnalysis() {
+        String suffix = UUID.randomUUID().toString();
+        String driveFileId = "approval-duplicate-vocabulary-" + suffix;
+        String existingWord = "existing-" + suffix;
+        String newWord = "new-" + suffix;
+        String existingGrammarTitle = "existing-rule-" + suffix;
+        long nounTypeId = wordTypeRepository.findIdByName("NOUN").orElseThrow();
+        Vocabulary existing = vocabularyRepository.save(new Vocabulary(
+                null, 1, nounTypeId, null, existingWord, existingWord.toLowerCase(Locale.ROOT),
+                null, null, List.of("existing translation"), List.of(), Instant.now(), Instant.now()));
+        Grammar existingGrammar = grammarRepository.save(new Grammar(null, 1, null, existingGrammarTitle,
+                existingGrammarTitle.toLowerCase(Locale.ROOT), "Existing explanation", Instant.now(), Instant.now()));
+        PendingAnalysis pending = registerWithWords(driveFileId, List.of(existingWord, newWord), existingGrammarTitle);
+
+        try {
+            AnalysisApprovalResult result = approvalService.approve(pending.id());
+
+            Document document = documentRepository.findByDriveFileId(driveFileId).orElseThrow();
+            DocumentAnalysis analysis = analysisRepository.findById(result.analysisId()).orElseThrow();
+            assertEquals(1, result.savedVocabularyCount());
+            assertEquals(1, result.savedChunkCount());
+            assertEquals(0, result.savedGrammarCount());
+            assertEquals(existing.id(), vocabularyRepository
+                    .findByLanguageIdAndNormalizedWordAndWordTypeId(1, existingWord.toLowerCase(Locale.ROOT), nounTypeId)
+                    .orElseThrow().id());
+            assertTrue(vocabularyRepository.findByLanguageIdAndNormalizedWordAndWordTypeId(
+                    1, newWord.toLowerCase(Locale.ROOT), nounTypeId).isPresent());
+            assertTrue(grammarRepository.findByLanguageIdAndNormalizedTitle(1,
+                    existingGrammarTitle.toLowerCase(Locale.ROOT)).orElseThrow().analysisId() == null);
+            assertEquals(document.id(), analysis.documentId());
+            assertEquals(1, chunkRepository.findByAnalysisId(result.analysisId()).size());
+        } finally {
+            cleanup(driveFileId, pending.id());
+            vocabularyRepository.deleteById(existing.id());
+            grammarRepository.deleteById(existingGrammar.id());
+        }
+    }
+
     private PendingAnalysis register(String driveFileId, String word, String grammarTitle) {
+        return registerWithWords(driveFileId, List.of(word), grammarTitle);
+    }
+
+    private PendingAnalysis registerWithWords(String driveFileId, List<String> words, String grammarTitle) {
         PreparedDocumentAnalysis prepared = new PreparedDocumentAnalysis(
                 1,
-                List.of(new PreparedDocumentAnalysis.PreparedVocabulary(
+                words.stream().map(word -> new PreparedDocumentAnalysis.PreparedVocabulary(
                         word, "NOUN", null, null, List.of("translation"), List.of(),
-                        vector(0.1f), "gemini-embedding-001")),
+                        vector(0.1f), "gemini-embedding-001")).toList(),
                 List.of(new PreparedDocumentAnalysis.PreparedGrammar(
                         grammarTitle, "Explanation", vector(0.2f), "gemini-embedding-001")),
                 List.of(new PreparedDocumentAnalysis.EmbeddedDocumentChunk(

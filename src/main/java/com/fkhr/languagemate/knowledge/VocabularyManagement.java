@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 
 @Service
 public class VocabularyManagement {
@@ -52,6 +53,21 @@ public class VocabularyManagement {
         String normalizedWord = normalize(vocabulary.word());
         ensureUnique(vocabulary, normalizedWord);
         return saveWithEmbedding(vocabulary, normalizedWord, embedding, embeddingModel);
+    }
+
+    /** Saves an approved analysis candidate unless its language/word/type key already exists. */
+    @Transactional
+    public Optional<Vocabulary> createWithPreparedEmbeddingIfAbsent(
+            Vocabulary vocabulary, float[] embedding, String embeddingModel) {
+        validate(vocabulary);
+        validatePreparedEmbedding(embedding, embeddingModel);
+        String normalizedWord = normalize(vocabulary.word());
+        Optional<Vocabulary> existing = vocabularyRepository.findByLanguageIdAndNormalizedWordAndWordTypeId(
+                vocabulary.languageId(), normalizedWord, vocabulary.wordTypeId());
+        if (existing.isPresent()) {
+            return Optional.empty();
+        }
+        return Optional.of(saveWithEmbedding(vocabulary, normalizedWord, embedding, embeddingModel));
     }
 
     public long resolveWordTypeId(String wordTypeName) {

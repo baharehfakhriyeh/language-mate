@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 @Service
 public class GrammarManagement {
@@ -51,6 +52,24 @@ public class GrammarManagement {
         String normalizedTitle = normalize(grammar.title());
         ensureUnique(grammar, normalizedTitle);
         return saveWithEmbedding(grammar, normalizedTitle, embedding, embeddingModel);
+    }
+
+    /** Saves an approved analysis candidate unless its language/title key already exists. */
+    @Transactional
+    public Optional<Grammar> createWithPreparedEmbeddingIfAbsent(
+            Grammar grammar, float[] embedding, String embeddingModel) {
+        validate(grammar);
+        if (embedding == null || embedding.length == 0) {
+            throw new IllegalArgumentException("Prepared grammar embedding must not be empty");
+        }
+        if (embeddingModel == null || embeddingModel.isBlank()) {
+            throw new IllegalArgumentException("Prepared grammar embedding model must not be empty");
+        }
+        String normalizedTitle = normalize(grammar.title());
+        if (grammarRepository.findByLanguageIdAndNormalizedTitle(grammar.languageId(), normalizedTitle).isPresent()) {
+            return Optional.empty();
+        }
+        return Optional.of(saveWithEmbedding(grammar, normalizedTitle, embedding, embeddingModel));
     }
 
     private Grammar saveWithEmbedding(
