@@ -58,6 +58,11 @@ logging:
     com.fkhr.languagemate: ${LANGUAGEMATE_LOG_LEVEL:DEBUG}
 
 languagemate:
+  ai:
+    groq:
+      retry:
+        max-retries: 2
+        max-wait: 20s
   settings:
     defaults:
       active-language-id: 1

@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 import java.util.Objects;
 
 @Component
-@EnableConfigurationProperties(AiProviderProperties.class)
+@EnableConfigurationProperties({AiProviderProperties.class, GroqRateLimitRetryProperties.class})
 public class AiChatClientProvider {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AiChatClientProvider.class);
@@ -33,8 +33,9 @@ public class AiChatClientProvider {
     private final ChatClient groqChatClient;
 
     @Autowired
-    public AiChatClientProvider(AiProviderProperties properties) {
-        this(createGeminiChatModel(properties), createGroqChatModel(properties));
+    public AiChatClientProvider(AiProviderProperties properties, GroqRateLimitRetryProperties retryProperties) {
+        this(createGeminiChatModel(properties),
+                new GroqRateLimitRetryChatModel(createGroqChatModel(properties), retryProperties));
     }
 
     AiChatClientProvider(ChatModel geminiChatModel, ChatModel groqChatModel) {

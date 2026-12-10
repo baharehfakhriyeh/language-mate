@@ -39,6 +39,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
@@ -77,7 +78,9 @@ class AiChatClientProviderTest {
                     "spring.ai.openai.api-key=test-groq-key",
                     "spring.ai.openai.chat.model=test-groq-model",
                     "spring.ai.openai.chat.temperature=0.2",
-                    "spring.ai.openai.chat.replay-reasoning-content=false");
+                    "spring.ai.openai.chat.replay-reasoning-content=false",
+                    "languagemate.ai.groq.retry.max-retries=2",
+                    "languagemate.ai.groq.retry.max-wait=20s");
 
     @Test
     void geminiProviderSendsPromptToGeminiModel() {
@@ -184,7 +187,8 @@ class AiChatClientProviderTest {
     @Test
     void rejectsMissingProviderConfigurationWithSafeFailure() {
         AiProviderException exception = assertThrows(AiProviderException.class,
-                () -> new AiChatClientProvider(new AiProviderProperties(null, null)));
+                () -> new AiChatClientProvider(new AiProviderProperties(null, null),
+                        new GroqRateLimitRetryProperties(2, Duration.ofSeconds(20))));
 
         assertEquals(AiProviderException.FailureType.CONFIGURATION_INVALID, exception.failureType());
         assertEquals("Gemini", exception.provider());
@@ -204,7 +208,8 @@ class AiChatClientProviderTest {
                 null);
 
         AiProviderException exception = assertThrows(AiProviderException.class,
-                () -> new AiChatClientProvider(properties));
+                () -> new AiChatClientProvider(properties,
+                        new GroqRateLimitRetryProperties(2, Duration.ofSeconds(20))));
 
         assertEquals(AiProviderException.FailureType.CONFIGURATION_INVALID, exception.failureType());
         assertEquals("Groq", exception.provider());
