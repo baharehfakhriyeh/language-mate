@@ -1,5 +1,9 @@
 package com.fkhr.languagemate.integration.ai;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.fkhr.languagemate.application.settings.SettingsManagement.ChatProvider;
 import com.google.genai.errors.ApiException;
 import com.openai.errors.BadRequestException;
@@ -18,12 +22,10 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -42,8 +44,8 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
-@ExtendWith(OutputCaptureExtension.class)
 class AiChatClientProviderTest {
 
     private ChatModel geminiChatModel;
@@ -127,41 +129,74 @@ class AiChatClientProviderTest {
     }
 
     @Test
-    void givenGoogleApiFailure_whenCallingGemini_thenLogsProviderStatusWithoutSensitiveMessage(
-            CapturedOutput output) {
+    void givenGoogleApiFailure_whenCallingGemini_thenLogsProviderStatusWithoutSensitiveMessage() {
+        ListAppender<ILoggingEvent> appender = attachProviderLogAppender();
         String sensitiveMessage = "quota response includes user document text and apiKey=test-secret";
         ApiException googleFailure = new ApiException(429, "RESOURCE_EXHAUSTED", sensitiveMessage);
         when(geminiChatModel.call(any(Prompt.class))).thenThrow(googleFailure);
 
-        AiProviderException exception = assertThrows(AiProviderException.class,
-                () -> complete(provider.clientFor(ChatProvider.GEMINI), "private document content"));
+        try {
+            AiProviderException exception = assertThrows(AiProviderException.class,
+                    () -> complete(provider.clientFor(ChatProvider.GEMINI), "private document content"));
 
-        assertSame(googleFailure, exception.getCause());
-        assertFalse(output.getAll().contains("test-secret"));
-        assertFalse(output.getAll().contains("user document text"));
-        assertFalse(output.getAll().contains("private document content"));
-        assertTrue(output.getAll().contains("rootCauseClass=com.google.genai.errors.ApiException"));
-        assertTrue(output.getAll().contains("providerStatus=RESOURCE_EXHAUSTED"));
-        assertTrue(output.getAll().contains("providerCode=429"));
+            String warningMessages = warningMessages(appender);
+            assertSame(googleFailure, exception.getCause());
+            assertFalse(warningMessages.contains("test-secret"));
+            assertFalse(warningMessages.contains("user document text"));
+            assertFalse(warningMessages.contains("private document content"));
+            assertTrue(warningMessages.contains("rootCauseClass=com.google.genai.errors.ApiException"));
+            assertTrue(warningMessages.contains("providerStatus=RESOURCE_EXHAUSTED"));
+            assertTrue(warningMessages.contains("providerCode=429"));
+        } finally {
+            detachProviderLogAppender(appender);
+        }
     }
 
     @Test
-    void givenOpenAiCompatibleApiFailure_whenCallingGroq_thenLogsSafeProviderDetails(CapturedOutput output) {
+    void givenOpenAiCompatibleApiFailure_whenCallingGroq_thenLogsSafeProviderDetails() {
+        ListAppender<ILoggingEvent> appender = attachProviderLogAppender();
         OpenAIServiceException providerFailure = mock(BadRequestException.class);
         when(providerFailure.statusCode()).thenReturn(400);
         when(providerFailure.type()).thenReturn(Optional.of("invalid_request_error"));
         when(providerFailure.code()).thenReturn(Optional.of("tool_use_failed"));
         when(groqChatModel.call(any(Prompt.class))).thenThrow(providerFailure);
 
-        AiProviderException exception = assertThrows(AiProviderException.class,
-                () -> complete(provider.clientFor(ChatProvider.GROQ), "private document content"));
+        try {
+            AiProviderException exception = assertThrows(AiProviderException.class,
+                    () -> complete(provider.clientFor(ChatProvider.GROQ), "private document content"));
 
-        assertSame(providerFailure, exception.getCause());
-        assertFalse(output.getAll().contains("private document content"));
-        assertTrue(output.getAll().contains("rootCauseClass=com.openai.errors.BadRequestException"));
-        assertTrue(output.getAll().contains("providerHttpStatus=400"));
-        assertTrue(output.getAll().contains("providerErrorType=invalid_request_error"));
-        assertTrue(output.getAll().contains("providerErrorCode=tool_use_failed"));
+            String warningMessages = warningMessages(appender);
+            assertSame(providerFailure, exception.getCause());
+            assertFalse(warningMessages.contains("private document content"));
+            assertTrue(warningMessages.contains("rootCauseClass=com.openai.errors.BadRequestException"));
+            assertTrue(warningMessages.contains("providerHttpStatus=400"));
+            assertTrue(warningMessages.contains("providerErrorType=invalid_request_error"));
+            assertTrue(warningMessages.contains("providerErrorCode=tool_use_failed"));
+        } finally {
+            detachProviderLogAppender(appender);
+        }
+    }
+
+    private ListAppender<ILoggingEvent> attachProviderLogAppender() {
+        Logger logger = (Logger) LoggerFactory.getLogger(AiChatClientProvider.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.setContext(logger.getLoggerContext());
+        appender.start();
+        logger.addAppender(appender);
+        return appender;
+    }
+
+    private void detachProviderLogAppender(ListAppender<ILoggingEvent> appender) {
+        Logger logger = (Logger) LoggerFactory.getLogger(AiChatClientProvider.class);
+        logger.detachAppender(appender);
+        appender.stop();
+    }
+
+    private String warningMessages(ListAppender<ILoggingEvent> appender) {
+        return appender.list.stream()
+                .filter(event -> event.getLevel().equals(Level.WARN))
+                .map(ILoggingEvent::getFormattedMessage)
+                .collect(Collectors.joining(System.lineSeparator()));
     }
 
     @Test

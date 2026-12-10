@@ -157,9 +157,11 @@ Use an MCP client after it connects and lists its tools. Do not include credenti
 
 For any failure, include the exact client error and relevant LanguageMate log output with secrets removed. Manual interaction results are not considered verified until reported.
 
+Phase 14 manual MCP checks have been reported successful: the configured client connected and listed tools, direct settings and agent request calls worked, and an invalid pending-analysis ID returned a clear failure without exposing internal details.
+
 ## Project Status
 
-Phases 1–12 are implemented and verified, including user-run MCP interaction checks through Claude Desktop. Phases 13 and 14 have not started.
+Phases 1–14 are implemented and verified. The full Maven test suite, PostgreSQL integration profile, package build, configured AI checks, and user-run MCP interaction checks have been reported successful. The approved Phase 14 WBS records the detailed verification scope and results, including a vocabulary retrieval flow deferred to a future phase.
 
 ## Documentation
 

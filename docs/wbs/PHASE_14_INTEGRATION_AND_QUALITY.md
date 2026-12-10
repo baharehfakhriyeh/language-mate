@@ -26,6 +26,8 @@ Tasks 14.2–14.4 depend on the baseline in 14.1 and can otherwise proceed indep
 
 ### Task 14.1 — Establish the test and database verification baseline
 
+**Status:** Completed
+
 **Purpose and expected outcome:** Run the existing unit and PostgreSQL integration suites, identify genuine failures and environment constraints, and establish repeatable commands for verifying the application.
 
 **Subtasks:**
@@ -50,6 +52,8 @@ Tasks 14.2–14.4 depend on the baseline in 14.1 and can otherwise proceed indep
 **Complexity:** Medium
 
 ### Task 14.2 — Verify settings, provider selection, and AI integrations
+
+**Status:** Completed
 
 **Purpose and expected outcome:** Confirm default and persisted settings, request-level provider snapshots, and chat and embedding integration behavior across the supported providers.
 
@@ -76,6 +80,8 @@ Tasks 14.2–14.4 depend on the baseline in 14.1 and can otherwise proceed indep
 **Complexity:** Medium
 
 ### Task 14.3 — Verify document analysis, approval, and rollback end to end
+
+**Status:** Completed
 
 **Purpose and expected outcome:** Verify the document lifecycle from Drive metadata and scoped content retrieval through proposed analysis, rejection or approval, atomic persistence, and restart behavior.
 
@@ -105,6 +111,8 @@ Tasks 14.2–14.4 depend on the baseline in 14.1 and can otherwise proceed indep
 
 ### Task 14.4 — Verify semantic retrieval and learning workflows
 
+**Status:** Completed
+
 **Purpose and expected outcome:** Confirm semantic search and the Phase 13 RAG and generation workflows work against persisted data and respect source, language, and scope.
 
 **Subtasks:**
@@ -130,6 +138,8 @@ Tasks 14.2–14.4 depend on the baseline in 14.1 and can otherwise proceed indep
 **Complexity:** Medium
 
 ### Task 14.5 — Verify MCP access, runtime safety, and setup readiness
+
+**Status:** Completed
 
 **Purpose and expected outcome:** Confirm an MCP client can use the local Streamable HTTP endpoint, errors and logs are safe to expose, and the setup instructions match verified operation.
 
@@ -166,5 +176,11 @@ Tasks 14.2–14.4 depend on the baseline in 14.1 and can otherwise proceed indep
 
 ## Phase completion notes
 
-- Phase 13 is recorded as completed and accepted in its WBS. The README currently reports Phase 13 as not started; Task 14.5 includes reconciling project status with verified results.
-- Phase 14 verification results and any environment limitations should be recorded here when the phase is completed and reviewed.
+- Phase 13 was completed and accepted before Phase 14.
+- Task 14.1 baseline: the reported full suite ran 226 tests with 0 failures, 0 errors, and 9 skipped. The final full suite and `postgres-integration` profile were subsequently reported successful; the profile exercised the configured database, including the gated persistence, migration, constraint, semantic-search, and approval coverage.
+- Task 14.2: settings tests (14), AI provider and embedding tests (21), settings persistence (1), and the configured live AI integration check (1) were reported successful.
+- Task 14.3: the scoped analysis, approval/persistence, duplicate-skip, and Google Drive test run (29 tests), followed by the approval persistence integration tests (3 tests), were reported successful. Manual rejection and restart behavior were exercised; pending analyses being unavailable after restart matched the documented in-memory behavior. Duplicate vocabulary and grammar entries are skipped while other approved results persist.
+- Task 14.4: semantic retrieval and learning workflow tests (39) and the PostgreSQL semantic-search integration test (1) were reported successful. The user accepted this task as complete. A natural-language request for the ten most recently saved German verbs exposed a word-type ID/tool-flow limitation; the user deferred this flow to a future phase.
+- Task 14.5: the user reported successful MCP connection, tool listing, settings and agent requests, and invalid pending-analysis handling without internal details in the MCP response. The final PostgreSQL integration profile and Maven package build were reported successful. Runtime credential, token, and log paths were reviewed against configuration and repository ignore rules.
+- The provider log-capture tests were changed to capture sanitized WARN summaries directly from the provider logger, avoiding dependence on whether the test profile routes logs to console or file. The PostgreSQL profile passed after this correction.
+- No WBS task statuses were changed during individual task work; all task statuses and these phase notes were updated together at phase close.
