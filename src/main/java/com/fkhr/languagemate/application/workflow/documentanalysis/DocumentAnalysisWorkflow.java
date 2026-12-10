@@ -24,6 +24,11 @@ public class DocumentAnalysisWorkflow {
             For each vocabulary item include its word, word type, translations, optional article and plural form,
             and useful examples only when supported by the text. Word types must be one of NOUN, VERB,
             ADJECTIVE, ADVERB, or EXPRESSION. For each grammar item include a concise title and explanation.
+            For every selected item, provide the required translation and useful example sentences yourself,
+            even when the document does not contain them. These are generated learning aids, not extracted document content.
+            Treat the specific explanation as additional constraints on the requested analysis and
+            apply it together with the user’s request, not as a replacement.
+            Do not wait for user approval and do whatever you think is required for this task.
             Do not invent items when the text provides no evidence. Return empty arrays when no items are found.
             """;
     private static final Set<String> SUPPORTED_WORD_TYPES = Set.of(
@@ -37,7 +42,7 @@ public class DocumentAnalysisWorkflow {
         this.aiEmbedding = Objects.requireNonNull(aiEmbedding);
     }
 
-    public StructuredAnalysis analyze(
+    public StructuredAnalysis analyze(String explanation,
             List<PreparedDocumentChunk> chunks,
             RuntimeSettingsSnapshot settingsSnapshot) {
         Objects.requireNonNull(chunks, "Prepared document chunks must not be null");
@@ -45,11 +50,14 @@ public class DocumentAnalysisWorkflow {
 
         String learningLanguage = languageName(settingsSnapshot.activeLanguageId());
         String documentContent = formatChunks(chunks);
+        String analysisExplanation = Objects.requireNonNullElse(explanation, "");
         ChatClient chatClient = chatClientProvider.clientFor(settingsSnapshot.activeChatProvider());
         StructuredAnalysis result = chatClient.prompt()
                 .system(SYSTEM_PROMPT)
-                .user("Analyse the following document content for a learner of %s.\n\n%s"
-                        .formatted(learningLanguage, documentContent))
+                .user(("Analyse the following document content for a learner of %s.\n" +
+                        "\n\n%s\n\n" +
+                        "Specific explanation:\n%s")
+                        .formatted(learningLanguage, documentContent, analysisExplanation))
                 .call()
                 .entity(StructuredAnalysis.class, spec -> spec.validateSchema());
         if (result == null) {

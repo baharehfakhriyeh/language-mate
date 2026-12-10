@@ -65,7 +65,7 @@ class DocumentAnalysisApplicationServiceTest {
     @Test
     void givenMissingScope_whenPreparing_thenAsksForClarificationBeforeDriveAccess() {
         DocumentAnalysisPreparationResult result = service.prepare(
-                new DocumentAnalysisRequest("German A2.pdf", null, false));
+                new DocumentAnalysisRequest("German A2.pdf", null, "", false));
 
         assertThat(result.status()).isEqualTo(DocumentAnalysisPreparationResult.Status.NEEDS_CLARIFICATION);
         verifyNoInteractions(fileSearch, contentExtractor, analysisWorkflow, pendingAnalysisService);
@@ -76,7 +76,7 @@ class DocumentAnalysisApplicationServiceTest {
         when(documentManagement.hasAnalysisForScope("drive-123", scope)).thenReturn(true);
 
         DocumentAnalysisPreparationResult result = service.prepare(
-                new DocumentAnalysisRequest("German A2.pdf", scope, false));
+                new DocumentAnalysisRequest("German A2.pdf", scope, "", false));
 
         assertThat(result.status()).isEqualTo(DocumentAnalysisPreparationResult.Status.NEEDS_CLARIFICATION);
         assertThat(result.message()).contains("already been analysed");
@@ -89,7 +89,7 @@ class DocumentAnalysisApplicationServiceTest {
                 new DocumentScopeSelection(scope, false, "Requested page range is unavailable.", List.of()));
 
         DocumentAnalysisPreparationResult result = service.prepare(
-                new DocumentAnalysisRequest("German A2.pdf", scope, false));
+                new DocumentAnalysisRequest("German A2.pdf", scope, "", false));
 
         assertThat(result.status()).isEqualTo(DocumentAnalysisPreparationResult.Status.NEEDS_CLARIFICATION);
         assertThat(result.message()).contains("page range is unavailable");
@@ -104,18 +104,20 @@ class DocumentAnalysisApplicationServiceTest {
         PendingAnalysis pending = new PendingAnalysis("pending-1", metadata, scope, prepared,
                 PendingAnalysis.State.PENDING_APPROVAL);
         when(documentManagement.hasAnalysisForScope("drive-123", scope)).thenReturn(true);
-        when(analysisWorkflow.analyze(anyList(), eq(settings))).thenReturn(structured);
+        String explanation = "Focus on interview vocabulary.";
+        when(analysisWorkflow.analyze(eq(explanation), anyList(), eq(settings))).thenReturn(structured);
         when(analysisWorkflow.prepare(eq(structured), anyList(), eq(settings))).thenReturn(prepared);
         when(pendingAnalysisService.register(metadata, scope, prepared)).thenReturn(pending);
 
         DocumentAnalysisPreparationResult result = service.prepare(
-                new DocumentAnalysisRequest("German A2.pdf", scope, true));
+                new DocumentAnalysisRequest("German A2.pdf", scope, explanation, true));
 
         assertThat(result.status()).isEqualTo(DocumentAnalysisPreparationResult.Status.AWAITING_APPROVAL);
         assertThat(result.pendingAnalysisId()).isEqualTo("pending-1");
         assertThat(result.vocabulary()).isEmpty();
         assertThat(result.grammar()).isEmpty();
         verify(contentExtractor).extract("drive-123", "German A2.pdf");
+        verify(analysisWorkflow).analyze(eq(explanation), anyList(), eq(settings));
         verify(pendingAnalysisService).register(metadata, scope, prepared);
     }
 }

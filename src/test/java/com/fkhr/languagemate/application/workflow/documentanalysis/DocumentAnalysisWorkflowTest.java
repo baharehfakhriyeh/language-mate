@@ -47,6 +47,7 @@ class DocumentAnalysisWorkflowTest {
         DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider, mock(AiEmbedding.class));
 
         DocumentAnalysisWorkflow.StructuredAnalysis result = workflow.analyze(
+                "Focus on household vocabulary.",
                 List.of(new PreparedDocumentChunk(0, "Das Haus ist groß.", 3, List.of(2))),
                 new RuntimeSettingsSnapshot(1, ChatProvider.GEMINI));
 
@@ -60,6 +61,7 @@ class DocumentAnalysisWorkflowTest {
         String promptText = promptCaptor.getValue().toString();
         assertTrue(promptText.contains("German"));
         assertTrue(promptText.contains("Das Haus ist groß."));
+        assertTrue(promptText.contains("Focus on household vocabulary."));
         assertTrue(promptText.contains("page 3"));
         assertTrue(promptText.contains("lessons [2]"));
         verify(provider).clientFor(ChatProvider.GEMINI);
@@ -73,12 +75,13 @@ class DocumentAnalysisWorkflowTest {
         when(provider.clientFor(ChatProvider.GROQ)).thenReturn(ChatClient.builder(groqModel).build());
         DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider, mock(AiEmbedding.class));
 
-        workflow.analyze(List.of(new PreparedDocumentChunk(1, "The learner reads.", null, null)),
+        workflow.analyze(null, List.of(new PreparedDocumentChunk(1, "The learner reads.", null, null)),
                 new RuntimeSettingsSnapshot(2, ChatProvider.GROQ));
 
         var promptCaptor = org.mockito.ArgumentCaptor.forClass(Prompt.class);
         verify(groqModel).call(promptCaptor.capture());
         assertTrue(promptCaptor.getValue().toString().contains("English"));
+        assertTrue(!promptCaptor.getValue().toString().contains("null"));
         verify(provider).clientFor(ChatProvider.GROQ);
     }
 
@@ -96,6 +99,7 @@ class DocumentAnalysisWorkflowTest {
         DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider, mock(AiEmbedding.class));
 
         DocumentAnalysisWorkflow.StructuredAnalysis result = workflow.analyze(
+                "",
                 List.of(new PreparedDocumentChunk(1, "Sie gehen nach Hause.", 2, null)),
                 new RuntimeSettingsSnapshot(1, ChatProvider.GROQ));
 
@@ -112,7 +116,7 @@ class DocumentAnalysisWorkflowTest {
         DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider, mock(AiEmbedding.class));
 
         RuntimeException actual = assertThrows(RuntimeException.class,
-                () -> workflow.analyze(List.of(new PreparedDocumentChunk(0, "Text", null, null)),
+                () -> workflow.analyze("", List.of(new PreparedDocumentChunk(0, "Text", null, null)),
                         new RuntimeSettingsSnapshot(1, ChatProvider.GEMINI)));
 
         assertSame(expected, actual);
@@ -124,7 +128,7 @@ class DocumentAnalysisWorkflowTest {
         DocumentAnalysisWorkflow workflow = new DocumentAnalysisWorkflow(provider, mock(AiEmbedding.class));
 
         assertThrows(IllegalArgumentException.class,
-                () -> workflow.analyze(List.of(), new RuntimeSettingsSnapshot(99, ChatProvider.GEMINI)));
+                () -> workflow.analyze("", List.of(), new RuntimeSettingsSnapshot(99, ChatProvider.GEMINI)));
 
         verifyNoInteractions(provider);
     }

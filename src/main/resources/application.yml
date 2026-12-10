@@ -55,6 +55,7 @@ logging:
     name: ${user.home}/.languagemate/logs/language-mate.log
   level:
     root: INFO
+    com.fkhr.languagemate: ${LANGUAGEMATE_LOG_LEVEL:DEBUG}
 
 languagemate:
   settings:

@@ -94,7 +94,7 @@ public class DocumentAnalysisApplicationService {
         }
 
         var chunks = chunker.chunk(selection);
-        var structuredAnalysis = analysisWorkflow.analyze(chunks, settingsSnapshot);
+        var structuredAnalysis = analysisWorkflow.analyze(request.explanation(), chunks, settingsSnapshot);
         PreparedDocumentAnalysis prepared = analysisWorkflow.prepare(structuredAnalysis, chunks, settingsSnapshot);
         PendingAnalysis pending = pendingAnalysisService.register(metadata, scope, prepared);
         return DocumentAnalysisPreparationResult.awaitingApproval(pending);

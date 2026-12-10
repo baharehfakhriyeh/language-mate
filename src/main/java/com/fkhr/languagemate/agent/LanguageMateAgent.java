@@ -3,6 +3,8 @@ package com.fkhr.languagemate.agent;
 import com.fkhr.languagemate.application.service.DocumentAnalysisApplicationService;
 import com.fkhr.languagemate.application.service.KnowledgeApplicationService;
 import com.fkhr.languagemate.integration.ai.AiChatClientProvider;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
 
@@ -12,6 +14,8 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Runs a single transient natural-language request through Spring AI's tool-calling cycle. */
 @Service
 public class LanguageMateAgent {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(LanguageMateAgent.class);
 
     private static final String SYSTEM_PROMPT = """
             You are LanguageMate, a careful language-learning assistant.
@@ -51,6 +55,7 @@ public class LanguageMateAgent {
         try {
             context = requestService.begin(request);
         } catch (RuntimeException invalidRequest) {
+            LOGGER.debug("Agent request initialization failed", invalidRequest);
             return requestService.failed(invalidRequest);
         }
 
@@ -82,6 +87,7 @@ public class LanguageMateAgent {
             }
             return requestService.completed(content);
         } catch (RuntimeException failure) {
+            LOGGER.debug("Agent request processing failed", failure);
             AgentResponse toolOutcome = workflowOutcome.get();
             if (toolOutcome != null && toolOutcome.outcome() == AgentOutcome.FAILED) {
                 return toolOutcome;

@@ -27,6 +27,7 @@ class AgentApplicationToolsTest {
         KnowledgeApplicationService knowledgeService = mock(KnowledgeApplicationService.class);
         AgentRequestService requestService = mock(AgentRequestService.class);
         RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(2, SettingsManagement.ChatProvider.GROQ);
+        String explanation = "Focus on interview vocabulary and explain these terms.";
         AgentRequestContext context = new AgentRequestContext("Analyse pages two to four", snapshot);
         DocumentAnalysisPreparationResult preparationResult =
                 DocumentAnalysisPreparationResult.needsClarification("Confirm the requested scope.");
@@ -38,12 +39,12 @@ class AgentApplicationToolsTest {
                 documentService, knowledgeService, context, requestService, outcome);
 
         DocumentAnalysisPreparationResult result = tools.prepareDocumentAnalysis(
-                "Book.pdf", "PAGE_RANGE", 2, 4, null, false);
+                "Book.pdf", "PAGE_RANGE", 2, 4, null, explanation, false);
 
         assertThat(result).isSameAs(preparationResult);
         assertThat(outcome.get()).isSameAs(clarification);
         verify(documentService).prepare(
-                new DocumentAnalysisRequest("Book.pdf", DocumentScopeRequest.pageRange(2, 4), false), snapshot);
+                new DocumentAnalysisRequest("Book.pdf", DocumentScopeRequest.pageRange(2, 4), explanation, false), snapshot);
         verifyNoInteractions(knowledgeService);
     }
 
@@ -61,10 +62,26 @@ class AgentApplicationToolsTest {
         AgentApplicationTools tools = new AgentApplicationTools(
                 documentService, knowledgeService, context, requestService, outcome);
 
-        tools.prepareDocumentAnalysis("Book.pdf", "PAGE_RANGE", null, null, null, false);
+        tools.prepareDocumentAnalysis("Book.pdf", "PAGE_RANGE", null, null, null, "", false);
 
         verify(documentService).prepare(
-                new DocumentAnalysisRequest("Book.pdf", null, false), snapshot);
+                new DocumentAnalysisRequest("Book.pdf", null, "", false), snapshot);
+    }
+
+    @Test
+    void givenOmittedExplanation_whenPreparing_thenPassesEmptyExplanationToApplicationService() {
+        DocumentAnalysisApplicationService documentService = mock(DocumentAnalysisApplicationService.class);
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        AgentApplicationTools tools = new AgentApplicationTools(documentService,
+                mock(KnowledgeApplicationService.class), new AgentRequestContext("Analyze this book", snapshot),
+                mock(AgentRequestService.class), new AtomicReference<>());
+        when(documentService.prepare(any(DocumentAnalysisRequest.class), eq(snapshot))).thenReturn(
+                DocumentAnalysisPreparationResult.needsClarification("Clarify scope."));
+
+        tools.prepareDocumentAnalysis("Book.pdf", "WHOLE_DOCUMENT", null, null, null, null, false);
+
+        verify(documentService).prepare(new DocumentAnalysisRequest("Book.pdf",
+                DocumentScopeRequest.wholeDocument(), "", false), snapshot);
     }
 
     @Test
@@ -78,9 +95,9 @@ class AgentApplicationToolsTest {
         AgentApplicationTools tools = new AgentApplicationTools(documentService, knowledgeService,
                 context, mock(AgentRequestService.class), new AtomicReference<>());
 
-        tools.prepareDocumentAnalysis("Book.pdf", "WHOLE_DOCUMENT", 2, 4, null, false);
+        tools.prepareDocumentAnalysis("Book.pdf", "WHOLE_DOCUMENT", 2, 4, null, "", false);
 
-        verify(documentService).prepare(new DocumentAnalysisRequest("Book.pdf", null, false), snapshot);
+        verify(documentService).prepare(new DocumentAnalysisRequest("Book.pdf", null, "", false), snapshot);
     }
 
     @Test
@@ -142,10 +159,10 @@ class AgentApplicationToolsTest {
         AgentApplicationTools tools = new AgentApplicationTools(documentService, knowledgeService,
                 new AgentRequestContext("Analyse lessons", snapshot), requestService, new AtomicReference<>());
 
-        tools.prepareDocumentAnalysis("Book.pdf", "LESSONS", null, null, List.of(3, 4), true);
+        tools.prepareDocumentAnalysis("Book.pdf", "LESSONS", null, null, List.of(3, 4), "", true);
 
         verify(documentService).prepare(new DocumentAnalysisRequest(
-                "Book.pdf", DocumentScopeRequest.lessons(Set.of(3, 4)), true), snapshot);
+                "Book.pdf", DocumentScopeRequest.lessons(Set.of(3, 4)), "", true), snapshot);
     }
 
     @Test

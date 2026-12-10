@@ -106,6 +106,7 @@ public class AiChatClientProvider {
             } catch (AiProviderException exception) {
                 throw exception;
             } catch (RuntimeException exception) {
+                LOGGER.debug("{} chat request failed with provider exception", provider, exception);
                 Throwable rootCause = rootCause(exception);
                 if (rootCause instanceof ApiException apiException) {
                     LOGGER.warn("{} chat request failed; exceptionClass={}, rootCauseClass={}, "

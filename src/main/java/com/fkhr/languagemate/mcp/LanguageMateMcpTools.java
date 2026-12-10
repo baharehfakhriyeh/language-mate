@@ -11,6 +11,8 @@ import com.fkhr.languagemate.application.service.SettingsApplicationService.Sett
 import com.fkhr.languagemate.integration.googledrive.DriveFileMetadata;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.jspecify.annotations.Nullable;
@@ -22,6 +24,7 @@ import java.util.Objects;
 @Component
 public class LanguageMateMcpTools {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(LanguageMateMcpTools.class);
     private static final String GENERIC_FAILURE = "The operation could not be completed. Please try again.";
 
     private final LanguageMateAgent agent;
@@ -73,8 +76,10 @@ public class LanguageMateMcpTools {
                     .toList();
             return DocumentMetadataResponse.success(documents);
         } catch (IllegalArgumentException exception) {
+            LOGGER.debug("Document metadata request failed validation", exception);
             return DocumentMetadataResponse.failure("VALIDATION_ERROR", safeMessage(exception));
         } catch (RuntimeException exception) {
+            LOGGER.debug("Document metadata request failed", exception);
             return DocumentMetadataResponse.failure("EXTERNAL_INTEGRATION_ERROR", GENERIC_FAILURE);
         }
     }
@@ -90,10 +95,13 @@ public class LanguageMateMcpTools {
             AnalysisApprovalResult result = analysisApprovalService.approve(pendingAnalysisId);
             return ApprovalResponse.success(result);
         } catch (IllegalArgumentException exception) {
+            LOGGER.debug("Analysis approval request failed validation", exception);
             return ApprovalResponse.failure("NOT_FOUND_OR_INVALID", safeMessage(exception));
         } catch (IllegalStateException exception) {
+            LOGGER.debug("Analysis approval request failed", exception);
             return ApprovalResponse.failure("CONFLICT_OR_PERSISTENCE_ERROR", GENERIC_FAILURE);
         } catch (RuntimeException exception) {
+            LOGGER.debug("Analysis approval request failed", exception);
             return ApprovalResponse.failure("PERSISTENCE_ERROR", GENERIC_FAILURE);
         }
     }
@@ -109,8 +117,10 @@ public class LanguageMateMcpTools {
             analysisApprovalService.reject(pendingAnalysisId);
             return OperationResponse.success("Pending analysis rejected.");
         } catch (IllegalArgumentException exception) {
+            LOGGER.debug("Analysis rejection request failed validation", exception);
             return OperationResponse.failure("NOT_FOUND_OR_INVALID", safeMessage(exception));
         } catch (RuntimeException exception) {
+            LOGGER.debug("Analysis rejection request failed", exception);
             return OperationResponse.failure("CONFLICT_OR_PROCESSING_ERROR", GENERIC_FAILURE);
         }
     }
@@ -121,6 +131,7 @@ public class LanguageMateMcpTools {
         try {
             return SettingsResponse.success(settingsService.getSettings());
         } catch (RuntimeException exception) {
+            LOGGER.debug("Reading application settings failed", exception);
             return SettingsResponse.failure("SETTINGS_ERROR", GENERIC_FAILURE);
         }
     }
@@ -132,8 +143,10 @@ public class LanguageMateMcpTools {
         try {
             return SettingsResponse.success(settingsService.changeActiveLanguage(languageId));
         } catch (IllegalArgumentException exception) {
+            LOGGER.debug("Changing active language failed validation", exception);
             return SettingsResponse.failure("VALIDATION_ERROR", safeMessage(exception));
         } catch (RuntimeException exception) {
+            LOGGER.debug("Changing active language failed", exception);
             return SettingsResponse.failure("PERSISTENCE_ERROR", GENERIC_FAILURE);
         }
     }
@@ -145,8 +158,10 @@ public class LanguageMateMcpTools {
         try {
             return SettingsResponse.success(settingsService.changeActiveAiProvider(provider));
         } catch (IllegalArgumentException exception) {
+            LOGGER.debug("Changing active AI provider failed validation", exception);
             return SettingsResponse.failure("VALIDATION_ERROR", safeMessage(exception));
         } catch (RuntimeException exception) {
+            LOGGER.debug("Changing active AI provider failed", exception);
             return SettingsResponse.failure("PERSISTENCE_ERROR", GENERIC_FAILURE);
         }
     }

@@ -1,12 +1,16 @@
 package com.fkhr.languagemate.integration.ai;
 
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
 
 @Component
 public class AiEmbedding {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(AiEmbedding.class);
     private final EmbeddingModel embeddingModel;
     private final int expectedEmbeddingDimensions;
     private final String embeddingModelName;
@@ -53,6 +57,7 @@ public class AiEmbedding {
         } catch (AiProviderException exception) {
             throw exception;
         } catch (RuntimeException exception) {
+            LOGGER.debug("Gemini embedding request failed", exception);
             throw AiProviderException.requestFailed("Gemini", "embedding");
         }
         if (result == null) {

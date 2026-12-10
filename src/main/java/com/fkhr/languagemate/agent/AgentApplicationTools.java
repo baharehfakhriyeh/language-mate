@@ -52,10 +52,11 @@ public class AgentApplicationTools {
             @ToolParam(description = "Last page for PAGE_RANGE; omit for other scopes.", required = false) Integer pageEnd,
             @ToolParam(description = "Numeric lesson numbers for LESSONS; omit for other scopes.", required = false)
                     List<Integer> lessonNumbers,
+            @ToolParam(description = "Explanation and details that user gives in the prompt.", required = false) String explanation,
             @ToolParam(description = "True only after the user confirms repeating an existing file and scope.",
                     required = false) Boolean confirmRepeat) {
         DocumentAnalysisRequest request = new DocumentAnalysisRequest(
-                fileName, toScope(scopeType, pageStart, pageEnd, lessonNumbers), Boolean.TRUE.equals(confirmRepeat));
+                fileName, toScope(scopeType, pageStart, pageEnd, lessonNumbers), explanation, Boolean.TRUE.equals(confirmRepeat));
         DocumentAnalysisPreparationResult result = documentAnalysisService.prepare(
                 request, requestContext.settings());
         workflowOutcome.set(requestService.fromDocumentAnalysis(result));
