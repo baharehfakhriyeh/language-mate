@@ -425,8 +425,8 @@ It produces structured vocabulary and grammar results, along with the informatio
 
 ### 8.1 Analysis process
 
-1. Document Processing retrieves and extracts the requested document content.
-2. Application Services invokes Document Analysis Workflow.
+1. For Google Drive analysis, Document Processing retrieves and extracts the requested scoped content. For user-provided text, Application Services supplies the text directly and prepares chunks when appropriate; it does not use Google Drive or create a `Document`.
+2. Application Services invokes Document Analysis Workflow for either source.
 3. The workflow prepares the model request using its own prompts.
 4. AI Provider Integration invokes the selected chat model.
 5. The model returns structured analysis output.
@@ -443,9 +443,23 @@ Prepared analysis results are not persisted before user approval.
 
 The pending result is held temporarily in application memory.
 
-After approval, Application Services coordinates the required business components and saves the document metadata, analysis, chunks, vocabulary, grammar, and embeddings within one transaction.
+After approval, Application Services coordinates the required business components and saves source-specific data within one transaction. Google Drive approval saves/reuses document metadata plus the analysis, chunks, vocabulary, grammar, and embeddings. User-provided text approval saves the analysis without a document association, its chunks, vocabulary, grammar, and embeddings.
 
 A failure must roll back the complete database operation.
+
+### 8.3 User-provided text preparation contract
+
+The internal Spring AI tool `prepare_knowledge` accepts arbitrary user-provided text, including pasted paragraphs and manually supplied word lists. It uses the request's active-language snapshot and the existing Document Analysis Workflow to prepare vocabulary and grammar candidates. Longer text is chunked when appropriate; a word list may produce vocabulary candidates without grammar candidates.
+
+Vocabulary candidates are resolved against available word types. When a word has multiple applicable available types, each interpretation is prepared as a separate candidate. Duplicate detection uses the existing `(language_id, normalized_word, word_type_id)` key, so one existing type does not suppress another type candidate. The result separates vocabulary, grammar, and duplicates for review.
+
+The workflow returns a pending result through the existing in-memory pending-analysis model and lifecycle. No `Document`, `DocumentAnalysis`, `DocumentChunk`, vocabulary, grammar, or embedding records are persisted before approval. Approval persists the analysis with no document association, its chunks, and accepted knowledge atomically. Rejection discards the pending data. No separate pending-preparation model or generic workflow abstraction is introduced.
+
+### 8.4 Vocabulary retrieval and date contract
+
+The `find_vocabulary` internal tool accepts optional word-type names, ISO calendar dates (`YYYY-MM-DD`) for a date or inclusive range, and a recent-result count. The agent interprets user date expressions and passes normalized dates to the tool; numeric dates use day/month/year order. A month without a year requires clarification unless the year is established by the request context. Month/year requests are represented by the first and last calendar dates of that month. All retrieval uses the active language captured at request start. Word-type IDs are resolved in application/business services and are not guessed by the agent.
+
+Recent-first retrieval orders by `createdAt` descending with a deterministic secondary key, and applies its limit after ordering. When requested, the agent may generate German Präteritum and Perfekt forms, including the Perfekt auxiliary, for retrieved saved verbs. These forms are generated response content, not persisted vocabulary fields; retrieved records remain authoritative for which words are saved.
 
 ## 9. AI Agent execution and tool calling
 

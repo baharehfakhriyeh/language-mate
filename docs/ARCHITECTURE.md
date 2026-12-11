@@ -524,7 +524,7 @@ The workflow is:
 2. MCP Interface delegates to Application Services.
 3. Application Services claims the pending analysis for approval.
 4. Application Services starts a database transaction.
-5. Document Management saves document metadata, the analysis record, and document chunks.
+5. For Google Drive analyses, Document Management saves/reuses document metadata; for user-provided text, no `Document` is created. Both sources persist a `DocumentAnalysis` and its chunks.
 6. Knowledge Management saves vocabulary, grammar, and their embeddings.
 7. All changes are committed in one transaction.
 8. After successful commit, the pending analysis is removed from memory.
@@ -549,7 +549,7 @@ A database `analysisId` is created only after the approved operation is successf
 
 Pending analysis data is stored in Java memory for the MVP.
 
-It contains the prepared analysis result, document information, scope metadata, chunks, vocabulary, grammar, embeddings, and processing state.
+It contains the prepared analysis result, source-specific metadata, chunks, vocabulary, grammar, embeddings, and processing state. Drive analyses carry Drive metadata and document scope; user-text analyses carry neither and do not create a `Document`.
 
 The lifecycle is:
 

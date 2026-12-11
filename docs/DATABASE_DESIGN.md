@@ -62,8 +62,8 @@ If the model or output dimension changes in the future, regenerate all affected 
 | `grammar`              | Saved grammar concepts                                 |
 | `grammar_embedding`    | Grammar vectors                                        |
 | `document`             | Google Drive document metadata                         |
-| `document_analysis`    | Approved document analyses                             |
-| `document_chunk`       | Extracted and chunked document content with embeddings |
+| `document_analysis`    | Approved analyses of Drive documents or user-provided text |
+| `document_chunk`       | Chunked analyzed content with embeddings               |
 | `settings`             | Persistent application settings                        |
 
 ## 5. Table definitions
@@ -276,12 +276,12 @@ Rules:
 
 ### 5.8 `document_analysis`
 
-Stores successfully approved document analyses.
+Stores successfully approved analyses of Google Drive documents or user-provided text.
 
 | Column           | Type          | Constraints                                        |
 | ---------------- | ------------- | -------------------------------------------------- |
 | `id`             | `BIGINT`      | Primary key, identity                              |
-| `document_id`    | `BIGINT`      | Not null, FK to `document.id`, `ON DELETE CASCADE` |
+| `document_id`    | `BIGINT`      | Nullable, FK to `document.id`, `ON DELETE CASCADE` |
 | `page_start`     | `INTEGER`     | Nullable                                           |
 | `page_end`       | `INTEGER`     | Nullable                                           |
 | `lesson_numbers` | `INTEGER[]`   | Nullable                                           |
@@ -290,7 +290,9 @@ Stores successfully approved document analyses.
 
 Rules:
 
-- One document can have multiple analyses.
+- A Drive document can have multiple analyses.
+- A user-provided text analysis has no associated document (`document_id = NULL`).
+- `document` records represent Google Drive files only; pasted text and manual word lists do not create document records.
 - Each approved analysis represents one saved analysis operation.
 - `lesson_numbers` contains the numeric lesson numbers covered by the analysis.
 - It is `NULL` when lesson numbers cannot be reliably identified.
@@ -298,10 +300,11 @@ Rules:
 - `whole_document` indicates whether the analysis covers the entire document.
 - No analysis record is created before user approval.
 - Reanalysis creates a new analysis record; existing analyses are not updated.
+- User-provided text analyses use the same analysis and chunk tables as Drive analyses.
 
 ### 5.9 `document_chunk`
 
-Stores extracted document content split into chunks for semantic retrieval.
+Stores analyzed source content split into chunks for semantic retrieval. Chunks belong to an analysis, whether or not that analysis has a Drive document.
 
 | Column            | Type           | Constraints                                                 |
 | ----------------- | -------------- | ----------------------------------------------------------- |
@@ -373,7 +376,7 @@ Rules:
 
 Learning knowledge must remain independent of its source document.
 
-When a document is deleted:
+When a Drive document is deleted:
 
 | Related data             | Behavior       |
 | ------------------------ | -------------- |
@@ -387,11 +390,14 @@ When a document is deleted:
 | `vocabulary_embedding`   | Preserve       |
 | `grammar_embedding`      | Preserve       |
 
+An analysis with `document_id = NULL` is not associated with a Drive document and is therefore unaffected by document deletion. Deleting any analysis still cascades to its chunks and sets vocabulary/grammar `analysis_id` references to `NULL`, preserving knowledge records and embeddings.
+
 Foreign-key behavior:
 
 ```sql
 document_analysis.document_id
     REFERENCES document(id) ON DELETE CASCADE
+    -- Nullable: NULL denotes analysis of user-provided text.
 
 document_chunk.analysis_id
     REFERENCES document_analysis(id) ON DELETE CASCADE
@@ -469,11 +475,11 @@ No separate lesson entity or lesson table is required.
 
 ## 9. Transaction and persistence rules
 
-Document analysis approval must be atomic.
+Analysis approval must be atomic for both Google Drive and user-provided text.
 
-Within one transaction, save:
+Within one transaction, save the source-specific records and approved knowledge:
 
-1. Document metadata, if it does not already exist.
+1. For Google Drive analysis, document metadata if it does not already exist; for user-provided text, no document record.
 2. The `document_analysis` record.
 3. Document chunks and their embeddings.
 4. Vocabulary records and their embeddings.
@@ -481,13 +487,15 @@ Within one transaction, save:
 
 If any database operation fails, the entire transaction must roll back.
 
-Pending analysis data is held in application memory until approval. No document, analysis, chunk, vocabulary, or grammar records are persisted before approval.
+Pending analysis data is held in application memory until approval. No document, analysis, chunk, vocabulary, or grammar records are persisted before approval. Both sources use the same pending-analysis and approval/rejection lifecycle. Rejection persists none of the pending data.
 
 The pending analysis identifier is not a database `analysis_id`. The database generates `document_analysis.id` only after successful persistence.
 
 ## 10. Database migrations and reference data
 
 Use Flyway to manage schema changes and reference data.
+
+The initial schema currently declares `document_analysis.document_id` as `NOT NULL`. To support approved analyses of user-provided text, a follow-up Flyway migration must make that foreign key nullable; do not edit an already-applied migration. A `NULL` document association identifies an analysis that did not originate from Google Drive.
 
 Flyway migrations must:
 

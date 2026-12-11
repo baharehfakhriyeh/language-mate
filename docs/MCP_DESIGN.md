@@ -226,7 +226,7 @@ No document or analysis records are created by this operation.
 
 **Purpose**
 
-Approves a pending document analysis and persists its prepared data.
+Approves a pending analysis, whether prepared from a Google Drive document or user-provided text, and persists its prepared data.
 
 **Input**
 
@@ -248,7 +248,7 @@ Example:
 2. Application Services locates and claims the pending analysis.
 3. The operation transitions its state to `APPROVING`.
 4. Application Services starts a database transaction.
-5. Document Management persists document metadata, the analysis record, and document chunks.
+5. For Google Drive analysis, Document Management persists/reuses document metadata. For user-provided text, no document record is created. Both sources persist the analysis record and its chunks.
 6. Knowledge Management persists vocabulary, grammar, and their embeddings.
 7. The transaction commits.
 8. The pending analysis is removed from memory.
@@ -279,7 +279,7 @@ If the pending analysis does not exist or has already been processed, return an 
 
 **Purpose**
 
-Rejects a pending document analysis without persisting its proposed data.
+Rejects a pending analysis, whether prepared from a Google Drive document or user-provided text, without persisting its proposed data.
 
 **Input**
 
