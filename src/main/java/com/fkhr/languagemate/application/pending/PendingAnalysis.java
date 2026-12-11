@@ -16,8 +16,9 @@ public record PendingAnalysis(
 
     public PendingAnalysis {
         Objects.requireNonNull(id, "Pending analysis ID must not be null");
-        Objects.requireNonNull(document, "Document metadata must not be null");
-        Objects.requireNonNull(scope, "Document scope must not be null");
+        if ((document == null) != (scope == null)) {
+            throw new IllegalArgumentException("Document metadata and scope must both be present or both be absent");
+        }
         Objects.requireNonNull(preparedAnalysis, "Prepared analysis must not be null");
         Objects.requireNonNull(state, "Pending analysis state must not be null");
     }

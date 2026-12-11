@@ -26,8 +26,8 @@ public class DocumentAnalysisEntity {
     @Column(name = "id", nullable = false)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "document_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "document_id", nullable = true)
     private DocumentEntity document;
 
     @Column(name = "page_start")

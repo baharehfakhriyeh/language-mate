@@ -34,6 +34,17 @@ public class PendingAnalysisService {
         return pendingAnalysis;
     }
 
+    public PendingAnalysis register(PreparedDocumentAnalysis preparedAnalysis) {
+        Objects.requireNonNull(preparedAnalysis, "Prepared analysis must not be null");
+        PendingAnalysis pendingAnalysis;
+        do {
+            String id = "pending-" + UUID.randomUUID();
+            pendingAnalysis = new PendingAnalysis(
+                    id, null, null, preparedAnalysis, PendingAnalysis.State.PENDING_APPROVAL);
+        } while (pendingAnalyses.putIfAbsent(pendingAnalysis.id(), pendingAnalysis) != null);
+        return pendingAnalysis;
+    }
+
     public Optional<PendingAnalysis> find(String id) {
         return Optional.ofNullable(pendingAnalyses.get(requireId(id)));
     }

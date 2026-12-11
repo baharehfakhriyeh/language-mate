@@ -14,6 +14,7 @@ import com.fkhr.languagemate.document.processing.DocumentScopeSelector;
 import com.fkhr.languagemate.document.processing.DocumentScopeSelection;
 import com.fkhr.languagemate.integration.googledrive.DriveFileMetadata;
 import com.fkhr.languagemate.integration.googledrive.GoogleDriveFileSearch;
+import com.fkhr.languagemate.knowledge.VocabularyManagement;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -31,6 +32,7 @@ public class DocumentAnalysisApplicationService {
     private final SettingsManagement settingsManagement;
     private final DocumentManagement documentManagement;
     private final PendingAnalysisService pendingAnalysisService;
+    private final VocabularyManagement vocabularyManagement;
 
     public DocumentAnalysisApplicationService(
             GoogleDriveFileSearch fileSearch,
@@ -40,7 +42,8 @@ public class DocumentAnalysisApplicationService {
             DocumentAnalysisWorkflow analysisWorkflow,
             SettingsManagement settingsManagement,
             DocumentManagement documentManagement,
-            PendingAnalysisService pendingAnalysisService) {
+            PendingAnalysisService pendingAnalysisService,
+            VocabularyManagement vocabularyManagement) {
         this.fileSearch = Objects.requireNonNull(fileSearch);
         this.contentExtractor = Objects.requireNonNull(contentExtractor);
         this.scopeSelector = Objects.requireNonNull(scopeSelector);
@@ -49,6 +52,7 @@ public class DocumentAnalysisApplicationService {
         this.settingsManagement = Objects.requireNonNull(settingsManagement);
         this.documentManagement = Objects.requireNonNull(documentManagement);
         this.pendingAnalysisService = Objects.requireNonNull(pendingAnalysisService);
+        this.vocabularyManagement = Objects.requireNonNull(vocabularyManagement);
     }
 
     public DocumentAnalysisPreparationResult prepare(DocumentAnalysisRequest request) {
@@ -98,6 +102,35 @@ public class DocumentAnalysisApplicationService {
         PreparedDocumentAnalysis prepared = analysisWorkflow.prepare(structuredAnalysis, chunks, settingsSnapshot);
         PendingAnalysis pending = pendingAnalysisService.register(metadata, scope, prepared);
         return DocumentAnalysisPreparationResult.awaitingApproval(pending);
+    }
+
+    public DocumentAnalysisPreparationResult prepareKnowledge(
+            String text, String explanation, RuntimeSettingsSnapshot settingsSnapshot) {
+        if (text == null || text.isBlank()) {
+            return DocumentAnalysisPreparationResult.needsClarification("Please provide text or a word list to analyse.");
+        }
+        Objects.requireNonNull(settingsSnapshot, "Runtime settings snapshot must not be null");
+        DocumentScopeRequest wholeText = DocumentScopeRequest.wholeDocument();
+        var selection = scopeSelector.select(
+                new com.fkhr.languagemate.document.processing.ExtractedDocument(text, java.util.List.of()), wholeText);
+        var chunks = chunker.chunk(selection);
+        var structured = analysisWorkflow.analyze(Objects.requireNonNullElse(explanation, ""), chunks, settingsSnapshot);
+        var prepared = analysisWorkflow.prepare(structured, chunks, settingsSnapshot);
+        java.util.List<DocumentAnalysisPreparationResult.VocabularyPreview> duplicates = new java.util.ArrayList<>();
+        java.util.List<com.fkhr.languagemate.application.workflow.documentanalysis.PreparedDocumentAnalysis.PreparedVocabulary> newCandidates =
+                new java.util.ArrayList<>();
+        for (var candidate : prepared.vocabulary()) {
+            if (vocabularyManagement.exists(prepared.languageId(), candidate.word(), candidate.wordType())) {
+                duplicates.add(new DocumentAnalysisPreparationResult.VocabularyPreview(
+                        candidate.word(), candidate.wordType(), candidate.translations(), candidate.examples()));
+            } else {
+                newCandidates.add(candidate);
+            }
+        }
+        var newPrepared = new PreparedDocumentAnalysis(
+                prepared.languageId(), newCandidates, prepared.grammar(), prepared.chunks());
+        PendingAnalysis pending = pendingAnalysisService.register(newPrepared);
+        return DocumentAnalysisPreparationResult.awaitingApproval(pending, duplicates);
     }
 
 }

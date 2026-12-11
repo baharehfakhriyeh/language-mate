@@ -16,6 +16,7 @@ import com.fkhr.languagemate.document.processing.ExtractedDocument;
 import com.fkhr.languagemate.document.processing.ScopedTextSegment;
 import com.fkhr.languagemate.integration.googledrive.DriveFileMetadata;
 import com.fkhr.languagemate.integration.googledrive.GoogleDriveFileSearch;
+import com.fkhr.languagemate.knowledge.VocabularyManagement;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +28,30 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class DocumentAnalysisApplicationServiceTest {
+
+    @Test
+    void givenUserWordList_whenPreparingKnowledge_thenRegistersPendingWithoutDrivePersistence() {
+        var structured = new DocumentAnalysisWorkflow.StructuredAnalysis(
+                List.of(new DocumentAnalysisWorkflow.VocabularyCandidate(
+                        "essen", "VERB", null, null, List.of("to eat"), List.of())), List.of());
+        var prepared = new PreparedDocumentAnalysis(1,
+                List.of(new PreparedDocumentAnalysis.PreparedVocabulary("essen", "VERB", null, null,
+                        List.of("to eat"), List.of(), new float[]{0.1f}, "embedding-model")),
+                List.of(), List.of());
+        when(analysisWorkflow.analyze(eq(""), anyList(), eq(settings))).thenReturn(structured);
+        when(analysisWorkflow.prepare(eq(structured), anyList(), eq(settings))).thenReturn(prepared);
+        when(pendingAnalysisService.register(prepared)).thenReturn(new PendingAnalysis(
+                "pending-text", null, null, prepared, PendingAnalysis.State.PENDING_APPROVAL));
+
+        var result = service.prepareKnowledge("gut, essen", null, settings);
+
+        assertThat(result.status()).isEqualTo(DocumentAnalysisPreparationResult.Status.AWAITING_APPROVAL);
+        assertThat(result.pendingAnalysisId()).isEqualTo("pending-text");
+        assertThat(result.vocabulary()).hasSize(1);
+        verify(analysisWorkflow).analyze(eq(""), anyList(), eq(settings));
+        verify(pendingAnalysisService).register(prepared);
+        verifyNoInteractions(fileSearch, contentExtractor, documentManagement);
+    }
 
     private GoogleDriveFileSearch fileSearch;
     private DocumentContentExtractor contentExtractor;
@@ -52,7 +77,8 @@ class DocumentAnalysisApplicationServiceTest {
         documentManagement = mock(DocumentManagement.class);
         pendingAnalysisService = mock(PendingAnalysisService.class);
         service = new DocumentAnalysisApplicationService(fileSearch, contentExtractor, scopeSelector,
-                new DocumentChunker(), analysisWorkflow, settingsManagement, documentManagement, pendingAnalysisService);
+                new DocumentChunker(), analysisWorkflow, settingsManagement, documentManagement, pendingAnalysisService,
+                mock(VocabularyManagement.class));
         when(fileSearch.findByName("German A2.pdf")).thenReturn(Optional.of(metadata));
         when(documentManagement.hasAnalysisForScope("drive-123", scope)).thenReturn(false);
         when(settingsManagement.getRuntimeSettingsSnapshot()).thenReturn(settings);

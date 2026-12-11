@@ -79,6 +79,12 @@ public class VocabularyManagement {
                 .orElseThrow(() -> new IllegalArgumentException("Unsupported word type: " + normalizedName));
     }
 
+    public boolean exists(int languageId, String word, String wordTypeName) {
+        String normalized = word == null ? "" : word.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        return vocabularyRepository.findByLanguageIdAndNormalizedWordAndWordTypeId(
+                languageId, normalized, resolveWordTypeId(wordTypeName)).isPresent();
+    }
+
     private Vocabulary saveWithEmbedding(
             Vocabulary vocabulary,
             String normalizedWord,

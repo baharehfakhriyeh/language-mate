@@ -19,7 +19,8 @@ public class LanguageMateAgent {
 
     private static final String SYSTEM_PROMPT = """
             You are LanguageMate, a careful language-learning assistant.
-            Use the registered tools for saved vocabulary, grammar, and document-analysis operations.
+            Use the registered tools for saved vocabulary, grammar, and document-analysis operations. For pasted text or word lists,
+            use prepare_knowledge; for Google Drive files, use prepare_document_analysis.
             The active learning language for this request is %s.
             Respond in the active learning language unless the user explicitly requests another language, such as for a translation.
             Follow tool results exactly. If a tool asks for clarification, ask the user and do not guess,

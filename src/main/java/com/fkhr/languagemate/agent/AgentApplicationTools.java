@@ -63,6 +63,17 @@ public class AgentApplicationTools {
         return result;
     }
 
+    @Tool(name = "prepare_knowledge", description = "Analyse user-provided text or a word list and prepare new vocabulary and grammar for review. "
+            + "Nothing is saved before approval. For ambiguous words, return each applicable word type as a separate candidate.")
+    public DocumentAnalysisPreparationResult prepareKnowledge(
+            @ToolParam(description = "Paragraph or manually supplied word list to analyse.") String text,
+            @ToolParam(description = "Optional focus or instructions for the analysis.", required = false) String explanation) {
+        DocumentAnalysisPreparationResult result = documentAnalysisService.prepareKnowledge(
+                text, explanation, requestContext.settings());
+        workflowOutcome.set(requestService.fromDocumentAnalysis(result));
+        return result;
+    }
+
     @Tool(
             name = "find_vocabulary",
             description = "Retrieve saved vocabulary using exact word type, document analysis, and lesson filters in "

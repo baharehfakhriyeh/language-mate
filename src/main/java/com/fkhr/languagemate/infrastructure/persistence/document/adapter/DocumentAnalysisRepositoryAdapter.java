@@ -41,7 +41,8 @@ public class DocumentAnalysisRepositoryAdapter implements DocumentAnalysisReposi
     public DocumentAnalysis save(DocumentAnalysis analysis) {
         DocumentAnalysisEntity entity = new DocumentAnalysisEntity(
                 analysis.id(),
-                entityManager.getReference(DocumentEntity.class, analysis.documentId()),
+                analysis.documentId() == null ? null
+                        : entityManager.getReference(DocumentEntity.class, analysis.documentId()),
                 analysis.pageStart(),
                 analysis.pageEnd(),
                 analysis.lessonNumbers(),
@@ -59,7 +60,7 @@ public class DocumentAnalysisRepositoryAdapter implements DocumentAnalysisReposi
     private DocumentAnalysis toModel(DocumentAnalysisEntity entity) {
         return new DocumentAnalysis(
                 entity.getId(),
-                entity.getDocument().getId(),
+                entity.getDocument() == null ? null : entity.getDocument().getId(),
                 entity.getPageStart(),
                 entity.getPageEnd(),
                 entity.getLessonNumbers(),

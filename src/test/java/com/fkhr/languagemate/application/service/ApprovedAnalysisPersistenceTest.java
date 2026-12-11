@@ -25,8 +25,41 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class ApprovedAnalysisPersistenceTest {
+
+    @Test
+    void givenUserTextPendingAnalysis_whenPersisting_thenSavesAnalysisAndKnowledgeWithoutCreatingDocument() {
+        DocumentManagement documents = mock(DocumentManagement.class);
+        VocabularyManagement vocabulary = mock(VocabularyManagement.class);
+        GrammarManagement grammar = mock(GrammarManagement.class);
+        when(documents.saveAnalysis(any())).thenAnswer(invocation -> {
+            DocumentAnalysis analysis = invocation.getArgument(0);
+            return new DocumentAnalysis(42L, analysis.documentId(), analysis.pageStart(), analysis.pageEnd(),
+                    analysis.lessonNumbers(), analysis.wholeDocument(), analysis.createdAt());
+        });
+        when(vocabulary.resolveWordTypeId("VERB")).thenReturn(8L);
+        when(vocabulary.createWithPreparedEmbeddingIfAbsent(any(), any(), any())).thenReturn(Optional.of(
+                new Vocabulary(1L, 1, 8L, 42L, "essen", "essen", null, null,
+                        List.of("to eat"), List.of(), null, null)));
+        var prepared = new PreparedDocumentAnalysis(1,
+                List.of(new PreparedDocumentAnalysis.PreparedVocabulary("essen", "VERB", null, null,
+                        List.of("to eat"), List.of(), new float[]{0.1f}, "embedding-model")),
+                List.of(), List.of(new PreparedDocumentAnalysis.EmbeddedDocumentChunk(
+                        new PreparedDocumentChunk(0, "gut, essen", null, null), new float[]{0.2f}, "embedding-model")));
+        var pending = new PendingAnalysis("pending-text", null, null, prepared, PendingAnalysis.State.APPROVING);
+
+        var result = new ApprovedAnalysisPersistence(documents, vocabulary, grammar).persist(pending);
+
+        assertEquals(42L, result.analysisId());
+        ArgumentCaptor<DocumentAnalysis> analysisCaptor = ArgumentCaptor.forClass(DocumentAnalysis.class);
+        verify(documents).saveAnalysis(analysisCaptor.capture());
+        assertEquals(null, analysisCaptor.getValue().documentId());
+        assertEquals(true, analysisCaptor.getValue().wholeDocument());
+        verify(documents).saveChunks(any());
+        verifyNoInteractions(grammar);
+    }
 
     @Test
     void givenClaimedPageAnalysis_whenPersisting_thenMapsScopeChunksKnowledgeAndPreparedVectors() {

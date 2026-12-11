@@ -21,6 +21,7 @@ public class DocumentAnalysisWorkflow {
     private static final String SYSTEM_PROMPT = """
             You analyse language-learning material and extract only information supported by the supplied text.
             Return vocabulary and grammar in the requested structured format.
+            For each word with multiple applicable supported word types, return a separate vocabulary item for every applicable type.
             For each vocabulary item include its word, word type, translations, optional article and plural form,
             and useful examples only when supported by the text. Word types must be one of NOUN, VERB,
             ADJECTIVE, ADVERB, or EXPRESSION. For each grammar item include a concise title and explanation.
@@ -54,7 +55,7 @@ public class DocumentAnalysisWorkflow {
         ChatClient chatClient = chatClientProvider.clientFor(settingsSnapshot.activeChatProvider());
         StructuredAnalysis result = chatClient.prompt()
                 .system(SYSTEM_PROMPT)
-                .user(("Analyse the following document content for a learner of %s.\n" +
+                .user(("Analyse the following language-learning content for a learner of %s.\n" +
                         "\n\n%s\n\n" +
                         "Specific explanation:\n%s")
                         .formatted(learningLanguage, documentContent, analysisExplanation))

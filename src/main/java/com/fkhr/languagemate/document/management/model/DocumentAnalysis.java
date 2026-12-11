@@ -5,7 +5,7 @@ import java.util.List;
 
 public record DocumentAnalysis(
         Long id,
-        long documentId,
+        Long documentId,
         Integer pageStart,
         Integer pageEnd,
         List<Integer> lessonNumbers,

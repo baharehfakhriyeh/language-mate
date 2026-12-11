@@ -10,15 +10,22 @@ public record DocumentAnalysisPreparationResult(
         String message,
         String pendingAnalysisId,
         List<VocabularyPreview> vocabulary,
-        List<GrammarPreview> grammar) {
+        List<GrammarPreview> grammar,
+        List<VocabularyPreview> duplicates) {
 
     public DocumentAnalysisPreparationResult {
         vocabulary = List.copyOf(vocabulary);
         grammar = List.copyOf(grammar);
+        duplicates = List.copyOf(duplicates);
+    }
+
+    public DocumentAnalysisPreparationResult(Status status, String message, String pendingAnalysisId,
+            List<VocabularyPreview> vocabulary, List<GrammarPreview> grammar) {
+        this(status, message, pendingAnalysisId, vocabulary, grammar, List.of());
     }
 
     public static DocumentAnalysisPreparationResult needsClarification(String message) {
-        return new DocumentAnalysisPreparationResult(Status.NEEDS_CLARIFICATION, message, null, List.of(), List.of());
+        return new DocumentAnalysisPreparationResult(Status.NEEDS_CLARIFICATION, message, null, List.of(), List.of(), List.of());
     }
 
     public static DocumentAnalysisPreparationResult awaitingApproval(PendingAnalysis pendingAnalysis) {
@@ -30,7 +37,14 @@ public record DocumentAnalysisPreparationResult(
                         .toList(),
                 pendingAnalysis.preparedAnalysis().grammar().stream()
                         .map(candidate -> new GrammarPreview(candidate.title(), candidate.explanation()))
-                        .toList());
+                        .toList(), List.of());
+    }
+
+    public static DocumentAnalysisPreparationResult awaitingApproval(
+            PendingAnalysis pendingAnalysis, List<VocabularyPreview> duplicates) {
+        DocumentAnalysisPreparationResult base = awaitingApproval(pendingAnalysis);
+        return new DocumentAnalysisPreparationResult(base.status(), base.message(), base.pendingAnalysisId(),
+                base.vocabulary(), base.grammar(), duplicates);
     }
 
     public record VocabularyPreview(String word, String wordType, List<String> translations, List<String> examples) {

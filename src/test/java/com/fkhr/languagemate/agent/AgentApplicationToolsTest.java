@@ -174,7 +174,7 @@ class AgentApplicationToolsTest {
 
         assertThat(ToolCallbacks.from(tools))
                 .extracting(callback -> callback.getToolDefinition().name())
-                .containsExactlyInAnyOrder("prepare_document_analysis", "find_vocabulary", "find_grammar",
+                .containsExactlyInAnyOrder("prepare_document_analysis", "prepare_knowledge", "find_vocabulary", "find_grammar",
                         "search_vocabulary", "search_grammar", "search_document_content");
     }
 

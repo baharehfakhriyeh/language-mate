@@ -44,16 +44,20 @@ public class ApprovedAnalysisPersistence {
             throw new IllegalStateException("Pending analysis must be claimed for approval before persistence");
         }
 
-        Document document = documentManagement.findOrCreate(pendingAnalysis.document());
         PreparedDocumentAnalysis prepared = pendingAnalysis.preparedAnalysis();
         DocumentScopeRequest scope = pendingAnalysis.scope();
+        Long documentId = null;
+        if (pendingAnalysis.document() != null) {
+            Document document = documentManagement.findOrCreate(pendingAnalysis.document());
+            documentId = requireId(document.id(), "Document");
+        }
         DocumentAnalysis analysis = documentManagement.saveAnalysis(new DocumentAnalysis(
                 null,
-                requireId(document.id(), "Document"),
-                scope.type() == DocumentScopeRequest.Type.PAGE_RANGE ? scope.pageStart() : null,
-                scope.type() == DocumentScopeRequest.Type.PAGE_RANGE ? scope.pageEnd() : null,
-                lessonNumbers(scope, prepared),
-                scope.type() == DocumentScopeRequest.Type.WHOLE_DOCUMENT,
+                documentId,
+                scope != null && scope.type() == DocumentScopeRequest.Type.PAGE_RANGE ? scope.pageStart() : null,
+                scope != null && scope.type() == DocumentScopeRequest.Type.PAGE_RANGE ? scope.pageEnd() : null,
+                scope == null ? null : lessonNumbers(scope, prepared),
+                scope == null || scope.type() == DocumentScopeRequest.Type.WHOLE_DOCUMENT,
                 null));
         long analysisId = requireId(analysis.id(), "Document analysis");
 
