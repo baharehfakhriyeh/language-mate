@@ -72,11 +72,28 @@ public class VocabularyManagement {
 
     public long resolveWordTypeId(String wordTypeName) {
         String normalizedName = wordTypeName == null ? "" : wordTypeName.trim().toUpperCase(Locale.ROOT);
-        if (normalizedName.isEmpty()) {
+        String canonicalName = canonicalWordTypeName(normalizedName);
+        if (canonicalName.isEmpty()) {
             throw new IllegalArgumentException("Word type must not be empty");
         }
-        return wordTypeRepository.findIdByName(normalizedName)
-                .orElseThrow(() -> new IllegalArgumentException("Unsupported word type: " + normalizedName));
+        return wordTypeRepository.findIdByName(canonicalName)
+                .orElseThrow(() -> new IllegalArgumentException("Unsupported word type: " + canonicalName));
+    }
+
+    private String canonicalWordTypeName(String value) {
+        String candidate = value.replaceAll("[^A-Z]+", " ").trim();
+        for (String type : List.of("NOUN", "VERB", "ADJECTIVE", "ADVERB", "EXPRESSION")) {
+            if (candidate.equals(type) || candidate.equals(type + "S") || candidate.endsWith(" " + type)
+                    || candidate.endsWith(" " + type + "S")) {
+                return type;
+            }
+        }
+        return candidate;
+    }
+
+    public String resolveWordTypeName(long wordTypeId) {
+        return wordTypeRepository.findNameById(wordTypeId)
+                .orElseThrow(() -> new IllegalArgumentException("Unsupported word type ID: " + wordTypeId));
     }
 
     public boolean exists(int languageId, String word, String wordTypeName) {
@@ -149,6 +166,12 @@ public class VocabularyManagement {
 
     public List<Vocabulary> findByFilters(int languageId, Long wordTypeId, Long analysisId, Integer lessonNumber) {
         return vocabularyRepository.findByFilters(languageId, wordTypeId, analysisId, lessonNumber);
+    }
+
+    public List<Vocabulary> findByFilters(int languageId, Long wordTypeId, Long analysisId, Integer lessonNumber,
+            Instant createdAtFrom, Instant createdAtBefore, boolean recentFirst, Integer limit) {
+        return vocabularyRepository.findByFilters(languageId, wordTypeId, analysisId, lessonNumber,
+                createdAtFrom, createdAtBefore, recentFirst, limit);
     }
 
     public void delete(long id) {

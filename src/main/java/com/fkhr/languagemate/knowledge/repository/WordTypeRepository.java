@@ -6,4 +6,6 @@ import java.util.Optional;
 public interface WordTypeRepository {
 
     Optional<Long> findIdByName(String name);
+
+    Optional<String> findNameById(long id);
 }

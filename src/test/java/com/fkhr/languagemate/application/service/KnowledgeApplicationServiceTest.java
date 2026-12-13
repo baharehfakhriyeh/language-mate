@@ -10,11 +10,60 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assertions;
 
 import java.util.List;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 class KnowledgeApplicationServiceTest {
+
+    @Test
+    void givenDateRangeAndTimezone_whenFindingVocabulary_thenConvertsInclusiveDatesAndResolvesTypeName() {
+        VocabularyManagement vocabulary = mock(VocabularyManagement.class);
+        when(vocabulary.resolveWordTypeId("VERB")).thenReturn(4L);
+        when(vocabulary.resolveWordTypeName(4L)).thenReturn("VERB");
+        Vocabulary saved = new Vocabulary(11L, 1, 4L, null, "essen", "essen", null, null,
+                List.of("to eat"), List.of(), null, null);
+        when(vocabulary.findByFilters(1, 4L, null, null,
+                Instant.parse("2026-10-23T20:00:00Z"), Instant.parse("2026-10-26T20:00:00Z"), false, null))
+                .thenReturn(List.of(saved));
+        KnowledgeApplicationService service = new KnowledgeApplicationService(mock(SettingsManagement.class),
+                vocabulary, mock(GrammarManagement.class), mock(SemanticKnowledgeRetrieval.class));
+
+        List<VocabularyResult> result = service.findVocabulary(
+                1, "VERB", null, null, "2026-10-24", "2026-10-26", "Asia/Yerevan", null);
+
+        assertThat(result).singleElement().extracting(VocabularyResult::wordType).isEqualTo("VERB");
+        verify(vocabulary).findByFilters(1, 4L, null, null,
+                LocalDate.parse("2026-10-24").atStartOfDay(ZoneId.of("Asia/Yerevan")).toInstant(),
+                LocalDate.parse("2026-10-27").atStartOfDay(ZoneId.of("Asia/Yerevan")).toInstant(), false, null);
+    }
+
+    @Test
+    void givenInvalidTimezone_whenFindingVocabulary_thenRejectsBeforeRetrieval() {
+        VocabularyManagement vocabulary = mock(VocabularyManagement.class);
+        KnowledgeApplicationService service = new KnowledgeApplicationService(mock(SettingsManagement.class),
+                vocabulary, mock(GrammarManagement.class), mock(SemanticKnowledgeRetrieval.class));
+
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.findVocabulary(1, null, null, null, "2026-03-24", null, "Not/A_Zone", null));
+
+        verifyNoInteractions(vocabulary);
+    }
+
+    @Test
+    void givenNaturalDayFirstDate_whenFindingVocabulary_thenTreatsItAsOneCalendarDay() {
+        VocabularyManagement vocabulary = mock(VocabularyManagement.class);
+        KnowledgeApplicationService service = new KnowledgeApplicationService(mock(SettingsManagement.class),
+                vocabulary, mock(GrammarManagement.class), mock(SemanticKnowledgeRetrieval.class));
+
+        service.findVocabulary(1, null, null, null, "9 December 2026", "9 December 2026", "UTC", null);
+
+        verify(vocabulary).findByFilters(1, null, null, null,
+                Instant.parse("2026-12-09T00:00:00Z"), Instant.parse("2026-12-10T00:00:00Z"), false, null);
+    }
 
     @Test
     void givenFilters_whenFindingKnowledge_thenUsesActiveLanguageAndExistingManagement() {

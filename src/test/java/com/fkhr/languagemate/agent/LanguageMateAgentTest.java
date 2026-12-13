@@ -3,6 +3,7 @@ package com.fkhr.languagemate.agent;
 import com.fkhr.languagemate.application.service.DocumentAnalysisApplicationService;
 import com.fkhr.languagemate.application.service.DocumentAnalysisPreparationResult;
 import com.fkhr.languagemate.application.service.KnowledgeApplicationService;
+import com.fkhr.languagemate.application.service.VocabularyResult;
 import com.fkhr.languagemate.application.settings.RuntimeSettingsSnapshot;
 import com.fkhr.languagemate.application.settings.SettingsManagement;
 import com.fkhr.languagemate.document.management.model.DocumentChunk;
@@ -258,12 +259,12 @@ class LanguageMateAgentTest {
         when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
         when(chatModel.call(any(Prompt.class))).thenReturn(
                 toolCall("find_vocabulary", """
-                        {"wordTypeId":null,"analysisId":21,"lessonNumber":4,"maximumResults":2}
+                        {"wordTypeName":null,"analysisId":21,"lessonNumber":4,"startDate":null,"endDate":null,"timezone":null,"maximumResults":2}
                         """),
                 message("Im Urlaub möchte ich reisen und ein neues Buch lesen."));
         KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
-        List<Vocabulary> selectedWords = List.of(vocabulary(1L, "reisen"), vocabulary(2L, "lesen"));
-        when(knowledge.findVocabulary(1, null, 21L, 4, 2)).thenReturn(selectedWords);
+        List<VocabularyResult> selectedWords = List.of(vocabularyResult(1L, "reisen"), vocabularyResult(2L, "lesen"));
+        when(knowledge.findVocabulary(1, null, 21L, 4, null, null, null, 2)).thenReturn(selectedWords);
         LanguageMateAgent agent = new LanguageMateAgent(provider,
                 mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
 
@@ -273,7 +274,7 @@ class LanguageMateAgentTest {
         ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
         verify(chatModel, times(2)).call(prompts.capture());
         assertThat(prompts.getAllValues().get(1).toString()).contains("reisen", "lesen");
-        verify(knowledge).findVocabulary(1, null, 21L, 4, 2);
+        verify(knowledge).findVocabulary(1, null, 21L, 4, null, null, null, 2);
         assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
         assertThat(response.message()).contains("reisen", "lesen");
     }
@@ -289,11 +290,12 @@ class LanguageMateAgentTest {
         when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
         when(chatModel.call(any(Prompt.class))).thenReturn(
                 toolCall("find_vocabulary", """
-                        {"wordTypeId":null,"analysisId":null,"lessonNumber":null,"maximumResults":3}
+                        {"wordTypeName":null,"analysisId":null,"lessonNumber":null,"startDate":null,"endDate":null,"timezone":null,"maximumResults":3}
                         """),
                 message("Only one saved word matched, so this paragraph uses one of the requested three words."));
         KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
-        when(knowledge.findVocabulary(2, null, null, null, 3)).thenReturn(List.of(vocabulary(7L, "die Reise")));
+        when(knowledge.findVocabulary(2, null, null, null, null, null, null, 3))
+                .thenReturn(List.of(vocabularyResult(7L, "die Reise")));
         LanguageMateAgent agent = new LanguageMateAgent(provider,
                 mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
 
@@ -301,7 +303,7 @@ class LanguageMateAgentTest {
 
         assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
         assertThat(response.message()).contains("Only one saved word matched");
-        verify(knowledge).findVocabulary(2, null, null, null, 3);
+        verify(knowledge).findVocabulary(2, null, null, null, null, null, null, 3);
     }
 
     @Test
@@ -435,6 +437,10 @@ class LanguageMateAgentTest {
     private Vocabulary vocabulary(long id, String word) {
         return new Vocabulary(id, 1, 1L, null, word, word.toLowerCase(), null, null,
                 List.of("translation"), List.of(), null, null);
+    }
+
+    private VocabularyResult vocabularyResult(long id, String word) {
+        return new VocabularyResult(id, "NOUN", word, null, null, List.of("translation"), List.of(), null);
     }
 
     private static final class CapturingRequestService extends AgentRequestService {

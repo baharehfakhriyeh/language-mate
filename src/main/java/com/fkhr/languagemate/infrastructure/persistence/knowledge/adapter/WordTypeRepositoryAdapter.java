@@ -21,4 +21,9 @@ public class WordTypeRepositoryAdapter implements WordTypeRepository {
     public Optional<Long> findIdByName(String name) {
         return repository.findByName(name).map(entity -> entity.getId());
     }
+
+    @Override
+    public Optional<String> findNameById(long id) {
+        return repository.findById(id).map(entity -> entity.getName());
+    }
 }

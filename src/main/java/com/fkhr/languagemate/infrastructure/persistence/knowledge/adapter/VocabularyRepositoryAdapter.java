@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Types;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +56,12 @@ public class VocabularyRepositoryAdapter implements VocabularyRepository {
 
     @Override
     public List<Vocabulary> findByFilters(int languageId, Long wordTypeId, Long analysisId, Integer lessonNumber) {
+        return findByFilters(languageId, wordTypeId, analysisId, lessonNumber, null, null, false, null);
+    }
+
+    @Override
+    public List<Vocabulary> findByFilters(int languageId, Long wordTypeId, Long analysisId, Integer lessonNumber,
+            Instant createdAtFrom, Instant createdAtBefore, boolean recentFirst, Integer limit) {
         StringBuilder sql = new StringBuilder("SELECT v.id FROM vocabulary v ");
         if (lessonNumber != null) {
             sql.append("JOIN document_analysis a ON a.id = v.analysis_id ");
@@ -72,7 +80,21 @@ public class VocabularyRepositoryAdapter implements VocabularyRepository {
             sql.append("AND a.lesson_numbers && ARRAY[:lessonNumber]::integer[] ");
             parameters.addValue("lessonNumber", lessonNumber, Types.INTEGER);
         }
-        sql.append("ORDER BY v.id ASC");
+        if (createdAtFrom != null) {
+            sql.append("AND v.created_at >= :createdAtFrom ");
+            parameters.addValue("createdAtFrom", OffsetDateTime.ofInstant(createdAtFrom, ZoneOffset.UTC),
+                    Types.TIMESTAMP_WITH_TIMEZONE);
+        }
+        if (createdAtBefore != null) {
+            sql.append("AND v.created_at < :createdAtBefore ");
+            parameters.addValue("createdAtBefore", OffsetDateTime.ofInstant(createdAtBefore, ZoneOffset.UTC),
+                    Types.TIMESTAMP_WITH_TIMEZONE);
+        }
+        sql.append(recentFirst ? "ORDER BY v.created_at DESC, v.id DESC" : "ORDER BY v.id ASC");
+        if (limit != null) {
+            sql.append(" LIMIT :limit");
+            parameters.addValue("limit", limit, Types.INTEGER);
+        }
         List<Long> ids = jdbcTemplate.query(sql.toString(), parameters, (row, rowNumber) -> row.getLong("id"));
         return loadInOrder(ids);
     }

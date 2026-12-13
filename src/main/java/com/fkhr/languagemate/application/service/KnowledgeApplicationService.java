@@ -11,6 +11,14 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Objects;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.util.Locale;
 
 /** Read-only application use cases for saved vocabulary and grammar. */
 @Service
@@ -39,6 +47,82 @@ public class KnowledgeApplicationService {
     public List<Vocabulary> findVocabulary(
             int languageId, Long wordTypeId, Long analysisId, Integer lessonNumber) {
         return findVocabulary(languageId, wordTypeId, analysisId, lessonNumber, null);
+    }
+
+    public List<VocabularyResult> findVocabulary(int languageId, String wordTypeName, Long analysisId,
+            Integer lessonNumber, String startDate, String endDate, String timezone, Integer maximumResults) {
+        if (maximumResults != null && maximumResults < 1) {
+            throw new IllegalArgumentException("Maximum vocabulary results must be greater than zero.");
+        }
+        if ((startDate == null) != (endDate == null) && endDate == null) {
+            endDate = startDate;
+        }
+        if (startDate == null && endDate != null) {
+            startDate = endDate;
+        }
+        ZoneId zone;
+        try {
+            if (timezone == null || timezone.isBlank()) {
+                zone = ZoneId.of("UTC");
+            } else {
+                if (!ZoneId.getAvailableZoneIds().contains(timezone)) {
+                    throw new IllegalArgumentException("Timezone must be a valid IANA timezone.");
+                }
+                zone = ZoneId.of(timezone);
+            }
+        } catch (java.time.DateTimeException invalidZone) {
+            throw new IllegalArgumentException("Timezone must be a valid IANA timezone.", invalidZone);
+        }
+        Instant from = toStartInstant(startDate, zone);
+        Instant before = toExclusiveEndInstant(endDate, zone);
+        if (from != null && before.isBefore(from)) {
+            throw new IllegalArgumentException("Vocabulary date range end must not be before its start.");
+        }
+        Long wordTypeId = wordTypeName == null || wordTypeName.isBlank()
+                ? null : vocabularyManagement.resolveWordTypeId(wordTypeName);
+        boolean recentFirst = maximumResults != null && startDate == null;
+        List<Vocabulary> matches = vocabularyManagement.findByFilters(languageId, wordTypeId, analysisId,
+                lessonNumber, from, before, recentFirst, maximumResults);
+        List<VocabularyResult> results = new ArrayList<>(matches.size());
+        for (Vocabulary match : matches) {
+            results.add(VocabularyResult.from(match, vocabularyManagement.resolveWordTypeName(match.wordTypeId())));
+        }
+        return List.copyOf(results);
+    }
+
+    private Instant toStartInstant(String date, ZoneId zone) {
+        try {
+            return date == null ? null : parseDate(date).atStartOfDay(zone).toInstant();
+        } catch (java.time.DateTimeException invalidDate) {
+            throw new IllegalArgumentException("Dates must use ISO YYYY-MM-DD format.", invalidDate);
+        }
+    }
+
+    private Instant toExclusiveEndInstant(String date, ZoneId zone) {
+        try {
+            return date == null ? null : parseDate(date).plusDays(1).atStartOfDay(zone).toInstant();
+        } catch (java.time.DateTimeException invalidDate) {
+            throw new IllegalArgumentException("Dates must use ISO YYYY-MM-DD format.", invalidDate);
+        }
+    }
+
+    private LocalDate parseDate(String value) {
+        String normalized = value.trim();
+        try {
+            return LocalDate.parse(normalized);
+        } catch (DateTimeParseException ignored) {
+            for (DateTimeFormatter formatter : List.of(
+                    DateTimeFormatter.ofPattern("d/M/uuuu", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT),
+                    DateTimeFormatter.ofPattern("d MMMM uuuu", Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT),
+                    DateTimeFormatter.ofPattern("d MMM uuuu", Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT))) {
+                try {
+                    return LocalDate.parse(normalized, formatter);
+                } catch (DateTimeParseException ignoredFormat) {
+                    // Try the next explicitly supported day-first format.
+                }
+            }
+            throw new IllegalArgumentException("Dates must use ISO YYYY-MM-DD or a supported day-first date format.");
+        }
     }
 
     public List<Vocabulary> findVocabulary(

@@ -108,6 +108,16 @@ class VocabularyManagementTest {
     }
 
     @Test
+    void givenNaturalLanguagePluralType_whenResolving_thenUsesCanonicalReferenceName() {
+        when(wordTypeRepository.findIdByName("VERB")).thenReturn(Optional.of(4L));
+
+        long wordTypeId = management.resolveWordTypeId("German verbs");
+
+        assertEquals(4L, wordTypeId);
+        verify(wordTypeRepository).findIdByName("VERB");
+    }
+
+    @Test
     void givenOptionalEmbeddingFields_whenCreate_thenIncludesOnlyAvailableValues() {
         Vocabulary input = new Vocabulary(null, 1, 2L, null, "Wort", null, "das", "Wörter",
                 List.of("word", "mot"), List.of(), null, null);

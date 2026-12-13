@@ -109,11 +109,11 @@ class AgentApplicationToolsTest {
                 documentService, knowledgeService,
                 new AgentRequestContext("Find verbs", snapshot), mock(AgentRequestService.class),
                 new AtomicReference<>());
-        when(knowledgeService.findVocabulary(2, 5L, 9L, 3, 4)).thenReturn(List.of());
+        when(knowledgeService.findVocabulary(2, "VERB", 9L, 3, null, null, "Asia/Yerevan", 4)).thenReturn(List.of());
 
-        assertThat(tools.findVocabulary(5L, 9L, 3, 4)).isEmpty();
+        assertThat(tools.findVocabulary("VERB", 9L, 3, null, null, "Asia/Yerevan", 4)).isEmpty();
 
-        verify(knowledgeService).findVocabulary(2, 5L, 9L, 3, 4);
+        verify(knowledgeService).findVocabulary(2, "VERB", 9L, 3, null, null, "Asia/Yerevan", 4);
         verifyNoInteractions(documentService);
     }
 
@@ -130,11 +130,16 @@ class AgentApplicationToolsTest {
                         callback -> callback.getToolDefinition().description()));
 
         assertThat(toolDescriptions.get("find_vocabulary")).contains(
-                "Use this relational search for exact scope or count requests",
-                "set maximumResults",
-                "include every selected word in its exact stored form at least once",
-                "ask the user instead of omitting that filter",
-                "do not invent saved vocabulary");
+                "wordType as the singular canonical type name",
+                "ISO YYYY-MM-DD form",
+                "pass that ISO date in both startDate and endDate",
+                "inclusive first and last dates",
+                "leave it unset for all matching entries",
+                "valid IANA zone",
+                "Limited results are recent-first",
+                "ask for the year",
+                "generate Präteritum and Perfekt",
+                "generated, not stored data");
         assertThat(toolDescriptions.get("search_vocabulary")).contains(
                 "semantic search only when selecting saved vocabulary by meaning rather than exact");
         assertThat(toolDescriptions.get("find_grammar")).contains(

@@ -4,6 +4,7 @@ import com.fkhr.languagemate.application.service.DocumentAnalysisApplicationServ
 import com.fkhr.languagemate.application.service.DocumentAnalysisPreparationResult;
 import com.fkhr.languagemate.application.service.DocumentAnalysisRequest;
 import com.fkhr.languagemate.application.service.KnowledgeApplicationService;
+import com.fkhr.languagemate.application.service.VocabularyResult;
 import com.fkhr.languagemate.document.management.model.DocumentChunk;
 import com.fkhr.languagemate.document.processing.DocumentScopeRequest;
 import com.fkhr.languagemate.semantic.DocumentContentRetrievalException;
@@ -76,21 +77,29 @@ public class AgentApplicationTools {
 
     @Tool(
             name = "find_vocabulary",
-            description = "Retrieve saved vocabulary using exact word type, document analysis, and lesson filters in "
-                    + "the request's active learning language. Use this relational search for exact scope or count "
-                    + "requests and set maximumResults when the user requests a number of words. When generating a "
-                    + "paragraph from these results, include every selected word in its exact stored form at least "
-                    + "once. If the requested lesson or analysis cannot be resolved to an exact filter, ask the user "
-                    + "instead of omitting that filter. If fewer saved words match than requested, say so and do not "
-                    + "invent saved vocabulary.")
-    public List<Vocabulary> findVocabulary(
-            @ToolParam(description = "Optional word type ID filter.", required = false) Long wordTypeId,
+            description = "Retrieve saved vocabulary in the request's active learning language. Use wordType as the singular canonical type name "
+                    + "(VERB, NOUN, ADJECTIVE, ADVERB, or EXPRESSION); interpret phrases like 'German verbs' as VERB and keep language from the active setting. "
+                    + "date bounds in ISO YYYY-MM-DD form (interpret numeric user dates as day/month/year), and pass the client's "
+                    + "timezone when available; omit it otherwise, which defaults to UTC. Timezone must be a valid IANA zone. "
+                    + "For one requested date, pass that ISO date in both startDate and endDate. For a date range, pass its "
+                    + "inclusive first and last dates in startDate and endDate. Leave both dates unset when no date is requested. "
+                    + "Set maximumResults only when the user asks for a count; leave it unset for all matching entries. "
+                    + "Limited results are recent-first and include readable word-type names. "
+                    + "If the user gives a month without a year and context does not establish it, ask for the year. "
+                    + "Do not invent saved records. For requested German verb past forms, generate Präteritum and Perfekt "
+                    + "with the auxiliary from returned saved verbs and identify them as generated, not stored data.")
+    public List<VocabularyResult> findVocabulary(
+            @ToolParam(description = "Optional word type name, such as VERB or ADJECTIVE.", required = false) String wordTypeName,
             @ToolParam(description = "Optional document analysis ID filter.", required = false) Long analysisId,
             @ToolParam(description = "Optional numeric lesson filter.", required = false) Integer lessonNumber,
+            @ToolParam(description = "Optional inclusive start date in ISO YYYY-MM-DD form.", required = false) String startDate,
+            @ToolParam(description = "Optional inclusive end date in ISO YYYY-MM-DD form.", required = false) String endDate,
+            @ToolParam(description = "Optional IANA timezone, for example Asia/Yerevan; defaults to UTC.", required = false) String timezone,
             @ToolParam(description = "Maximum number of saved vocabulary records to return.", required = false)
                     Integer maximumResults) {
         return knowledgeService.findVocabulary(
-                requestContext.settings().activeLanguageId(), wordTypeId, analysisId, lessonNumber, maximumResults);
+                requestContext.settings().activeLanguageId(), wordTypeName, analysisId, lessonNumber,
+                startDate, endDate, timezone, maximumResults);
     }
 
     @Tool(
