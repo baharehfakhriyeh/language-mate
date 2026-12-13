@@ -1,0 +1,16 @@
+.git
+.idea
+.mvn
+docs
+src
+target/*
+!target/*.jar
+application-local.yml
+application-local.yaml
+.env
+.env.*
+!.env.example
+credentials
+.languagemate
+logs
+*.log
