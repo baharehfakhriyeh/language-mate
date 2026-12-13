@@ -23,6 +23,7 @@ import com.fkhr.languagemate.knowledge.repository.WordTypeRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -34,6 +35,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -71,6 +73,9 @@ class ApprovedAnalysisPersistenceIntegrationTest {
 
     @Autowired
     private WordTypeRepository wordTypeRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void givenNewApprovedAnalysis_whenPersisting_thenSavesDocumentAnalysisChunksKnowledgeAndEmbeddings() {
@@ -113,6 +118,53 @@ class ApprovedAnalysisPersistenceIntegrationTest {
         } finally {
             cleanup(driveFileId, pending.id());
         }
+    }
+
+    @Test
+    void givenApprovedTextAnalysis_whenPersisting_thenSavesDocumentlessAnalysisChunksAndKnowledge() {
+        String suffix = UUID.randomUUID().toString();
+        String word = "text-word-" + suffix;
+        String grammarTitle = "text-rule-" + suffix;
+        String chunkContent = "Pasted text chunk " + suffix;
+        PendingAnalysis pending = registerDocumentless(word, grammarTitle, chunkContent);
+        Long analysisId = null;
+
+        try {
+            AnalysisApprovalResult result = approvalService.approve(pending.id());
+            analysisId = result.analysisId();
+
+            DocumentAnalysis analysis = analysisRepository.findById(result.analysisId()).orElseThrow();
+            assertNull(analysis.documentId());
+            assertEquals(1, result.savedChunkCount());
+            assertEquals(1, chunkRepository.findByAnalysisId(result.analysisId()).size());
+            assertEquals(result.analysisId(), vocabularyRepository
+                    .findByFilters(1, null, result.analysisId(), null).getFirst().analysisId());
+            assertEquals(result.analysisId(), grammarRepository
+                    .findByFilters(1, result.analysisId(), null).getFirst().analysisId());
+            assertTrue(pendingAnalysisService.find(pending.id()).isEmpty());
+        } finally {
+            cleanupDocumentless(analysisId, word, grammarTitle, pending.id());
+        }
+    }
+
+    @Test
+    void givenRejectedTextAnalysis_whenRejecting_thenPersistsNoAnalysisChunksOrKnowledge() {
+        String suffix = UUID.randomUUID().toString();
+        String word = "rejected-word-" + suffix;
+        String grammarTitle = "rejected-rule-" + suffix;
+        String chunkContent = "Rejected pasted text chunk " + suffix;
+        long documentlessAnalysisCountBefore = countDocumentlessAnalyses();
+        PendingAnalysis pending = registerDocumentless(word, grammarTitle, chunkContent);
+
+        approvalService.reject(pending.id());
+
+        assertTrue(pendingAnalysisService.find(pending.id()).isEmpty());
+        assertEquals(documentlessAnalysisCountBefore, countDocumentlessAnalyses());
+        assertEquals(0, countChunksByContent(chunkContent));
+        assertTrue(vocabularyRepository.findByLanguageIdAndNormalizedWordAndWordTypeId(
+                1, word.toLowerCase(Locale.ROOT), wordTypeRepository.findIdByName("VERB").orElseThrow()).isEmpty());
+        assertTrue(grammarRepository.findByLanguageIdAndNormalizedTitle(
+                1, grammarTitle.toLowerCase(Locale.ROOT)).isEmpty());
     }
 
     @Test
@@ -194,6 +246,45 @@ class ApprovedAnalysisPersistenceIntegrationTest {
                 new DriveFileMetadata(driveFileId, "Book", "text/plain", null, 100L),
                 DocumentScopeRequest.pageRange(3, 4),
                 prepared);
+    }
+
+    private PendingAnalysis registerDocumentless(String word, String grammarTitle, String chunkContent) {
+        PreparedDocumentAnalysis prepared = new PreparedDocumentAnalysis(
+                1,
+                List.of(new PreparedDocumentAnalysis.PreparedVocabulary(
+                        word, "VERB", null, null, List.of("translation"), List.of(),
+                        vector(0.1f), "gemini-embedding-001")),
+                List.of(new PreparedDocumentAnalysis.PreparedGrammar(
+                        grammarTitle, "Explanation", vector(0.2f), "gemini-embedding-001")),
+                List.of(new PreparedDocumentAnalysis.EmbeddedDocumentChunk(
+                        new PreparedDocumentChunk(0, chunkContent, null, null),
+                        vector(0.3f), "gemini-embedding-001")));
+        return pendingAnalysisService.register(prepared);
+    }
+
+    private long countDocumentlessAnalyses() {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM document_analysis WHERE document_id IS NULL", Long.class);
+    }
+
+    private int countChunksByContent(String content) {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM document_chunk WHERE content = ?", Integer.class, content);
+    }
+
+    private void cleanupDocumentless(Long analysisId, String word, String grammarTitle, String pendingId) {
+        pendingAnalysisService.find(pendingId).ifPresent(ignored -> {
+            pendingAnalysisService.claimForRejection(pendingId);
+            pendingAnalysisService.completeRejection(pendingId);
+        });
+        vocabularyRepository.findByLanguageIdAndNormalizedWordAndWordTypeId(
+                1, word.toLowerCase(Locale.ROOT), wordTypeRepository.findIdByName("VERB").orElseThrow())
+                .ifPresent(vocabulary -> vocabularyRepository.deleteById(vocabulary.id()));
+        grammarRepository.findByLanguageIdAndNormalizedTitle(1, grammarTitle.toLowerCase(Locale.ROOT))
+                .ifPresent(grammar -> grammarRepository.deleteById(grammar.id()));
+        if (analysisId != null) {
+            analysisRepository.deleteById(analysisId);
+        }
     }
 
     private float[] vector(float value) {

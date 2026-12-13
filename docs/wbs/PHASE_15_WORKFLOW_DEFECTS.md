@@ -66,7 +66,7 @@ Tasks 15.2 and 15.3 depend on 15.1 and can proceed independently. Task 15.4 cons
 
 **Complexity:** Medium
 
-**Status:** Not Started
+**Status:** Completed
 
 ### Task 15.2 — Prepare knowledge from text and approve it atomically
 
@@ -101,7 +101,7 @@ Tasks 15.2 and 15.3 depend on 15.1 and can proceed independently. Task 15.4 cons
 
 **Complexity:** Large
 
-**Status:** Not Started
+**Status:** Completed
 
 ### Task 15.3 — Retrieve vocabulary by word type, date, and recency
 
@@ -133,7 +133,7 @@ Tasks 15.2 and 15.3 depend on 15.1 and can proceed independently. Task 15.4 cons
 
 **Complexity:** Medium
 
-**Status:** Not Started
+**Status:** Completed
 
 ### Task 15.4 — Validate the natural-language workflows end to end
 
@@ -176,7 +176,7 @@ Also verify:
 
 **Complexity:** Large
 
-**Status:** Not Started
+**Status:** Completed
 
 ## Participation and learning
 
@@ -197,4 +197,10 @@ Also verify:
 
 ## Phase completion notes
 
-- No Phase 15 tasks have started. Update task statuses and completion notes together at phase close after acceptance, following the project WBS rules.
+- All Phase 15 tasks are complete and the user accepted the implementation after manual validation.
+- Task 15.1 confirmed and documented the shared pending-analysis lifecycle, source-specific persistence, vocabulary retrieval contract, date handling, and active-language behavior.
+- Task 15.2 implemented text and word-list preparation through the existing pending-analysis workflow. The user manually verified the Claude workflow.
+- Task 15.3 implemented type, date, timezone, and recency filters. The user confirmed exact-date retrieval and passed the Phase 15 manual retrieval checks.
+- Task 15.4 added agent-flow coverage for normalized date retrieval, saved vocabulary and grammar in generated paragraphs, and text preparation/review; PostgreSQL integration coverage verifies documentless approval/rejection and Drive deletion behavior.
+- The user ran `mvnw -Ppostgres-integration -Dtest=ApprovedAnalysisPersistenceIntegrationTest,DocumentPersistenceIntegrationTest test`: 6 tests passed with no failures, errors, or skips. Manual natural-language scenarios for Phase 15 also passed.
+- The Maven package build and the default test suite excluding credential-dependent Google Drive integration classes passed. Those Drive tests require local Google Drive credentials unavailable in the implementation environment.

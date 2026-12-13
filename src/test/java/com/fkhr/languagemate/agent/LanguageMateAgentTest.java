@@ -280,6 +280,113 @@ class LanguageMateAgentTest {
     }
 
     @Test
+    void givenExactDateVocabularyRequest_whenProcessing_thenUsesNormalizedDateAndClientTimezone() {
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GROQ);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GROQ)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("find_vocabulary", """
+                        {"wordTypeName":"VERB","analysisId":null,"lessonNumber":null,
+                         "startDate":"2026-12-09","endDate":"2026-12-09",
+                         "timezone":"Asia/Yerevan","maximumResults":null}
+                        """),
+                message("You saved essen on 2026-12-09."));
+        KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
+        when(knowledge.findVocabulary(1, "VERB", null, null,
+                "2026-12-09", "2026-12-09", "Asia/Yerevan", null))
+                .thenReturn(List.of(new VocabularyResult(
+                        17L, "VERB", "essen", null, null, List.of("to eat"), List.of(), null)));
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
+
+        AgentResponse response = agent.process(new AgentRequest(
+                "Retrieve all German verbs I learned on 9 December 2026"));
+
+        verify(knowledge).findVocabulary(1, "VERB", null, null,
+                "2026-12-09", "2026-12-09", "Asia/Yerevan", null);
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
+        assertThat(response.message()).contains("essen");
+    }
+
+    @Test
+    void givenUserTextPreparationRequest_whenProcessing_thenReturnsReviewAndPendingId() {
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("prepare_knowledge", """
+                        {"text":"gut, essen","explanation":"Save both words"}
+                        """),
+                message("Review gut and essen, then approve with pending-text-1."));
+        DocumentAnalysisApplicationService documentService = mock(DocumentAnalysisApplicationService.class);
+        when(documentService.prepareKnowledge("gut, essen", "Save both words", snapshot)).thenReturn(
+                new DocumentAnalysisPreparationResult(DocumentAnalysisPreparationResult.Status.AWAITING_APPROVAL,
+                        "Analysis is prepared and awaits approval.", "pending-text-1",
+                        List.of(new DocumentAnalysisPreparationResult.VocabularyPreview(
+                                "gut", "ADJECTIVE", List.of("good"), List.of()),
+                                new DocumentAnalysisPreparationResult.VocabularyPreview(
+                                        "essen", "VERB", List.of("to eat"), List.of())), List.of()));
+        LanguageMateAgent agent = new LanguageMateAgent(provider, documentService,
+                mock(KnowledgeApplicationService.class), requestService);
+
+        AgentResponse response = agent.process(new AgentRequest("Save the following words: gut, essen."));
+
+        verify(documentService).prepareKnowledge("gut, essen", "Save both words", snapshot);
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.AWAITING_APPROVAL);
+        assertThat(response.pendingAnalysisId()).isEqualTo("pending-text-1");
+        assertThat(response.message()).contains("gut", "essen", "pending-text-1");
+    }
+
+    @Test
+    void givenParagraphRequestForSavedWordsAndGrammar_whenProcessing_thenRetrievesBothBeforeAnswering() {
+        RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(1, SettingsManagement.ChatProvider.GEMINI);
+        CapturingRequestService requestService = requestServiceFor(snapshot);
+        AiChatClientProvider provider = mock(AiChatClientProvider.class);
+        ChatModel chatModel = mock(ChatModel.class);
+        ChatClient chatClient = ChatClient.builder(chatModel).build();
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        when(provider.clientFor(SettingsManagement.ChatProvider.GEMINI)).thenReturn(chatClient);
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                toolCall("find_vocabulary", """
+                        {"wordTypeName":null,"analysisId":null,"lessonNumber":null,
+                         "startDate":null,"endDate":null,"timezone":null,"maximumResults":null}
+                        """),
+                toolCall("find_grammar", """
+                        {"analysisId":null,"lessonNumber":null}
+                        """),
+                message("Ich esse gut. Saved grammar: adjectives agree with nouns."));
+        KnowledgeApplicationService knowledge = mock(KnowledgeApplicationService.class);
+        when(knowledge.findVocabulary(1, null, null, null, null, null, null, null))
+                .thenReturn(List.of(vocabularyResult(1L, "essen")));
+        when(knowledge.findGrammar(1, null, null)).thenReturn(List.of(
+                new com.fkhr.languagemate.knowledge.model.Grammar(
+                        2L, 1, null, "Adjective agreement", "adjective agreement",
+                        "Adjectives agree with nouns.", null, null)));
+        LanguageMateAgent agent = new LanguageMateAgent(provider,
+                mock(DocumentAnalysisApplicationService.class), knowledge, requestService);
+
+        AgentResponse response = agent.process(new AgentRequest(
+                "Write a paragraph using my saved vocabulary and grammar."));
+
+        verify(knowledge).findVocabulary(1, null, null, null, null, null, null, null);
+        verify(knowledge).findGrammar(1, null, null);
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel, times(3)).call(prompts.capture());
+        assertThat(prompts.getAllValues().get(2).toString())
+                .contains("essen", "Adjective agreement", "Adjectives agree with nouns.");
+        assertThat(response.outcome()).isEqualTo(AgentOutcome.COMPLETED);
+        assertThat(response.message()).contains("Ich esse gut");
+    }
+
+    @Test
     void givenFewerSavedWordsThanRequested_whenGeneratingParagraph_thenReportsTheShortfall() {
         RuntimeSettingsSnapshot snapshot = new RuntimeSettingsSnapshot(2, SettingsManagement.ChatProvider.GEMINI);
         CapturingRequestService requestService = requestServiceFor(snapshot);

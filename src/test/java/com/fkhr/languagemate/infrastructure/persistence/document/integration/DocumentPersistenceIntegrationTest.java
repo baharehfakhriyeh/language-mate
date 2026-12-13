@@ -67,6 +67,7 @@ class DocumentPersistenceIntegrationTest {
         String driveFileId = "p2t5-document-" + token;
         String normalizedWord = "document-delete-" + token;
         String normalizedTitle = "document-delete-rule-" + token;
+        Long documentlessAnalysisId = null;
         try {
             Document document = documentRepository.save(new Document(
                     null, driveFileId, "Document persistence", "text/plain", null, 100L, null));
@@ -77,6 +78,9 @@ class DocumentPersistenceIntegrationTest {
                     null, document.id(), 1, 3, List.of(2, 3), false, null));
             DocumentAnalysis second = analysisRepository.save(new DocumentAnalysis(
                     null, document.id(), null, null, null, true, null));
+            DocumentAnalysis documentless = analysisRepository.save(new DocumentAnalysis(
+                    null, null, null, null, null, true, null));
+            documentlessAnalysisId = documentless.id();
             assertEquals(List.of(first.id(), second.id()), analysisRepository.findByDocumentId(document.id())
                     .stream().map(DocumentAnalysis::id).toList());
             assertEquals(List.of(2, 3), analysisRepository.findById(first.id()).orElseThrow().lessonNumbers());
@@ -100,6 +104,8 @@ class DocumentPersistenceIntegrationTest {
             List<DocumentChunk> saved = chunkRepository.saveAll(List.of(
                     chunk(first.id(), 0, List.of(2, 3)),
                     chunk(first.id(), 1, List.of(3))));
+            DocumentChunk documentlessChunk = chunkRepository.saveAll(List.of(
+                    chunk(documentless.id(), 0, List.of()))).getFirst();
             assertNotNull(saved.getFirst().createdAt());
             assertEquals(List.of(0, 1), chunkRepository.findByAnalysisId(first.id()).stream()
                     .map(DocumentChunk::chunkIndex).toList());
@@ -111,13 +117,21 @@ class DocumentPersistenceIntegrationTest {
             assertTrue(analysisRepository.findById(first.id()).isEmpty());
             assertTrue(analysisRepository.findById(second.id()).isEmpty());
             assertTrue(chunkRepository.findByAnalysisId(first.id()).isEmpty());
+            assertEquals(documentless.id(), analysisRepository.findById(documentless.id()).orElseThrow().id());
+            assertEquals(List.of(documentlessChunk.id()), chunkRepository.findByAnalysisId(documentless.id()).stream()
+                    .map(DocumentChunk::id).toList());
             assertTrue(vocabularyRepository.findById(vocabulary.id()).isPresent());
             assertTrue(grammarRepository.findById(grammar.id()).isPresent());
             assertTrue(vocabularyEmbeddingRepository.findByVocabularyId(vocabulary.id()).isPresent());
             assertTrue(grammarEmbeddingRepository.findByGrammarId(grammar.id()).isPresent());
             assertNull(vocabularyRepository.findById(vocabulary.id()).orElseThrow().analysisId());
             assertNull(grammarRepository.findById(grammar.id()).orElseThrow().analysisId());
+            analysisRepository.deleteById(documentless.id());
+            documentlessAnalysisId = null;
         } finally {
+            if (documentlessAnalysisId != null) {
+                analysisRepository.deleteById(documentlessAnalysisId);
+            }
             jdbcTemplate.update("DELETE FROM vocabulary WHERE normalized_word = ?", normalizedWord);
             jdbcTemplate.update("DELETE FROM grammar WHERE normalized_title = ?", normalizedTitle);
             jdbcTemplate.update("DELETE FROM document WHERE drive_file_id = ?", driveFileId);
