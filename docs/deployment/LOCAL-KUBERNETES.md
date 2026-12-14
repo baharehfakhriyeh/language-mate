@@ -101,7 +101,7 @@ Kustomize creates persistent claims for the PostgreSQL data directory and Google
 
 ## Initialize the persistent Google Drive token volume
 
-The client-secret file is mounted read-only at the existing application path. The token directory is a separate, writable persistent volume at `/home/languagemate/.languagemate/credentials/google-drive-tokens/`; the pod runs as UID/GID `10001` and uses `fsGroup: 10001` for mounted-volume access.
+The client-secret file is mounted read-only at the existing application path. The token directory is a separate persistent volume at `/home/languagemate/.languagemate/credentials/google-drive-tokens/`. An init container prepares that volume with owner UID/GID `10001` and mode `0700` before the app starts. This is required because Google's `FileDataStoreFactory` sets owner-only POSIX permissions on its token directory; `fsGroup` alone does not make that chmod succeed. The application itself runs as UID/GID `10001`.
 
 Copy the existing host token files into the claim once. This does not copy them into the image or source repository:
 
