@@ -101,14 +101,15 @@ Kustomize creates persistent claims for the PostgreSQL data directory and Google
 
 ## Initialize the persistent Google Drive token volume
 
-The client-secret file is mounted read-only at the existing application path. The token directory is a separate, writable persistent volume at `/home/languagemate/.languagemate/credentials/google-drive-tokens/`; the pod runs as UID/GID `10001` and uses `fsGroup: 10001` for mounted-volume access.
+The client-secret file is mounted read-only at the existing application path. The token directory is a separate persistent volume at `/home/languagemate/.languagemate/credentials/google-drive-tokens/`. An init container prepares that volume with owner UID/GID `10001` and mode `0700` before the app starts. This is required because Google's `FileDataStoreFactory` sets owner-only POSIX permissions on its token directory; `fsGroup` alone does not make that chmod succeed. The application itself runs as UID/GID `10001`.
 
 Copy the existing host token files into the claim once. This does not copy them into the image or source repository:
 
 ```powershell
 $appPod = kubectl get pod --namespace languagemate --selector app=languagemate --output "jsonpath={.items[0].metadata.name}"
-kubectl cp "$env:USERPROFILE\.languagemate\credentials\google-drive-tokens\." `
-  "languagemate/$appPod:/home/languagemate/.languagemate/credentials/google-drive-tokens/"
+Push-Location $env:USERPROFILE
+kubectl cp ".\.languagemate\credentials\google-drive-tokens\." "languagemate/${appPod}:/home/languagemate/.languagemate/credentials/google-drive-tokens/"
+Pop-Location
 kubectl rollout restart deployment/languagemate --namespace languagemate
 kubectl rollout status deployment/languagemate --namespace languagemate --timeout=6m
 ```
@@ -141,7 +142,11 @@ Only `/actuator/health` is exposed by Spring Boot. Detailed health information i
 For a concrete PostgreSQL volume check, create a temporary marker table and row in the local deployment:
 
 ```powershell
-kubectl exec --namespace languagemate postgres-0 -- sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE TABLE phase16_persistence_check (marker integer PRIMARY KEY); INSERT INTO phase16_persistence_check VALUES (16);"'
+@'
+CREATE TABLE IF NOT EXISTS phase16_persistence_check (marker integer PRIMARY KEY);
+INSERT INTO phase16_persistence_check VALUES (16) ON CONFLICT DO NOTHING;
+SELECT * FROM phase16_persistence_check;
+'@ | kubectl exec -i --namespace languagemate postgres-0 -- sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
 Delete the PostgreSQL Pod and wait for its StatefulSet replacement, then verify the marker remains:
@@ -150,7 +155,7 @@ Delete the PostgreSQL Pod and wait for its StatefulSet replacement, then verify 
 kubectl delete pod postgres-0 --namespace languagemate
 kubectl rollout status statefulset/postgres --namespace languagemate --timeout=5m
 kubectl exec --namespace languagemate postgres-0 -- sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT * FROM phase16_persistence_check;"'
-kubectl exec --namespace languagemate postgres-0 -- sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP TABLE phase16_persistence_check;"'
+"DROP TABLE IF EXISTS phase16_persistence_check;" | kubectl exec -i --namespace languagemate postgres-0 -- sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
 To check token-volume persistence, list the token filenames, replace the LanguageMate Pod, and list the filenames again:

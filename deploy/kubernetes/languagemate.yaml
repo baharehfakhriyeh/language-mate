@@ -36,6 +36,21 @@ spec:
         fsGroup: 10001
         fsGroupChangePolicy: OnRootMismatch
       initContainers:
+        - name: prepare-google-drive-token-volume
+          image: pgvector/pgvector:0.8.1-pg17
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - chown -R 10001:10001 /tokens && chmod 700 /tokens
+          securityContext:
+            runAsNonRoot: false
+            runAsUser: 0
+            runAsGroup: 0
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: google-drive-tokens
+              mountPath: /tokens
         - name: wait-for-postgres
           image: pgvector/pgvector:0.8.1-pg17
           imagePullPolicy: IfNotPresent
