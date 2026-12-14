@@ -1,6 +1,7 @@
 server:
   address: 127.0.0.1
   port: 9091
+  shutdown: graceful
 
 spring:
   application:
@@ -14,6 +15,8 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   datasource:
     url: jdbc:postgresql://localhost:5432/language_mate_test
     username:
@@ -47,6 +50,21 @@ spring:
         model: openai/gpt-oss-120b
         temperature: 0.1
         replay-reasoning-content: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+
 
 logging:
   console:

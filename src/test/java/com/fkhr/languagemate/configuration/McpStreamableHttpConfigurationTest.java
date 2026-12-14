@@ -22,5 +22,11 @@ class McpStreamableHttpConfigurationTest {
         assertThat(application.getProperty("spring.main.web-application-type")).isNull();
         assertThat(application.getProperty("server.address")).isEqualTo("127.0.0.1");
         assertThat(application.getProperty("spring.main.banner-mode")).isEqualTo(false);
+        assertThat(application.getProperty("management.endpoints.web.exposure.include")).isEqualTo("health");
+        assertThat(application.getProperty("management.endpoint.health.probes.enabled")).isEqualTo(true);
+        assertThat(application.getProperty("management.endpoint.health.group.liveness.include"))
+                .isEqualTo("livenessState");
+        assertThat(application.getProperty("server.shutdown")).isEqualTo("graceful");
+        assertThat(application.getProperty("spring.lifecycle.timeout-per-shutdown-phase")).isEqualTo("30s");
     }
 }

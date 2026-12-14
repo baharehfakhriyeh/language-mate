@@ -8,5 +8,7 @@ application-local.yaml
 !.env.example
 credentials/
 .languagemate/
+/deploy/kubernetes/secrets/*
+!/deploy/kubernetes/secrets/application.env.example
 .idea/
 /language-mate.iml

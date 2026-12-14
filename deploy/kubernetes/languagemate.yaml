@@ -1,0 +1,133 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: languagemate
+spec:
+  type: ClusterIP
+  selector:
+    app: languagemate
+  ports:
+    - name: mcp-http
+      port: 9091
+      targetPort: 9091
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: languagemate
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: languagemate
+  template:
+    metadata:
+      labels:
+        app: languagemate
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+      initContainers:
+        - name: wait-for-postgres
+          image: pgvector/pgvector:0.8.1-pg17
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - until pg_isready -h postgres -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do echo 'Waiting for PostgreSQL'; sleep 2; done
+          env:
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: languagemate-config
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: languagemate-secrets
+                  key: POSTGRES_USER
+      containers:
+        - name: languagemate
+          image: languagemate:phase16.1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: mcp-http
+              containerPort: 9091
+          envFrom:
+            - configMapRef:
+                name: languagemate-config
+          env:
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: languagemate-secrets
+                  key: POSTGRES_USER
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: languagemate-secrets
+                  key: POSTGRES_PASSWORD
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: languagemate-secrets
+                  key: GEMINI_API_KEY
+            - name: GROQ_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: languagemate-secrets
+                  key: GROQ_API_KEY
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: mcp-http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: mcp-http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: mcp-http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: google-drive-client-secret
+              mountPath: /home/languagemate/.languagemate/credentials/google-drive-client-secret.json
+              subPath: google-drive-client-secret.json
+              readOnly: true
+            - name: google-drive-tokens
+              mountPath: /home/languagemate/.languagemate/credentials/google-drive-tokens
+      volumes:
+        - name: google-drive-client-secret
+          secret:
+            secretName: languagemate-secrets
+            defaultMode: 0440
+            items:
+              - key: google-drive-client-secret.json
+                path: google-drive-client-secret.json
+        - name: google-drive-tokens
+          persistentVolumeClaim:
+            claimName: languagemate-drive-tokens

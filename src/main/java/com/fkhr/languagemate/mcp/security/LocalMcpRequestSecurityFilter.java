@@ -18,6 +18,15 @@ import java.util.Set;
 public class LocalMcpRequestSecurityFilter extends OncePerRequestFilter {
 
     private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1");
+    private static final Set<String> ACTUATOR_HEALTH_PATHS = Set.of(
+            "/actuator/health",
+            "/actuator/health/liveness",
+            "/actuator/health/readiness");
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return ACTUATOR_HEALTH_PATHS.contains(request.getServletPath());
+    }
 
     @Override
     protected void doFilterInternal(
