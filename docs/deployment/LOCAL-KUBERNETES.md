@@ -34,7 +34,8 @@ The script reports Kubernetes readiness and HTTP health separately from MCP prot
 
 - Docker Desktop with its Kubernetes cluster enabled and selected as the current `kubectl` context.
 - `docker` and `kubectl` available in PowerShell. `kubectl` must include Kustomize support (`kubectl kustomize`).
-- The LanguageMate Docker image built from the project root.
+- Java 25 and the Maven Wrapper for building the application.
+- The Docker image is built automatically by the PowerShell `deploy` command. For the manual workflow below, build it from the project root first.
 - The existing Google Drive OAuth client-secret file and token directory on the host.
 - Gemini and Groq API keys, plus a local PostgreSQL password.
 
@@ -146,7 +147,7 @@ The copy command transfers the token files into the mounted PVC; the container u
 
 ## Verify probes and MCP access
 
-In one PowerShell window, start a loopback-only port forward and leave it running:
+For the manual workflow, start a loopback-only port forward in a PowerShell window and leave it running. When using the deployment manager above, it starts and manages this process in the background:
 
 ```powershell
 kubectl port-forward --address 127.0.0.1 service/languagemate 9091:9091 --namespace languagemate
