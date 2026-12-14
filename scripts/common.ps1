@@ -199,10 +199,7 @@ function Show-Status {
         Write-Host "MCP endpoint:    http://127.0.0.1:9091/mcp"
     } else { Write-Warn "Local endpoint is not responding. Run 'start' to start workloads and port-forwarding." }
 }
-function Deploy-LanguageMate {
-    Assert-ClusterAvailable
-    Ensure-Namespace
-    Ensure-Secrets
+function Build-LanguageMateImage {
     Write-Info "Building the application and running Maven tests..."
     Push-Location $script:ProjectRoot
     try {
@@ -210,16 +207,76 @@ function Deploy-LanguageMate {
         $docker = Get-CommandPath "docker"
         Invoke-Checked $docker @("build", "-t", $script:ImageTag, ".")
     } finally { Pop-Location }
+}
+function Complete-LanguageMateDeployment([switch]$RestartApplication) {
     $kubectl = Get-CommandPath "kubectl"
     Write-Info "Applying Kubernetes resources..."
     Invoke-Checked $kubectl @("apply", "-k", (Join-Path $script:ProjectRoot "deploy/kubernetes"))
     Wait-ForPostgres
-    Invoke-Checked $kubectl @("rollout", "restart", "deployment/$script:AppDeployment", "--namespace", $script:Namespace)
+    if ($RestartApplication) {
+        Invoke-Checked $kubectl @("rollout", "restart", "deployment/$script:AppDeployment", "--namespace", $script:Namespace)
+    }
     Wait-ForApp
     Initialize-DriveTokenVolume
     Start-PortForward
     Write-Info "Deployment is ready. Verify an MCP session and tool call from your MCP client."
     Write-Warn "Kubernetes readiness and HTTP health do not replace an MCP client verification."
+}
+function Deploy-LanguageMate {
+    Assert-ClusterAvailable
+    Ensure-Namespace
+    Ensure-Secrets
+    Build-LanguageMateImage
+    Complete-LanguageMateDeployment -RestartApplication
+}
+function Fresh-Deploy-LanguageMate {
+    Assert-ClusterAvailable
+    Ensure-Namespace
+    Ensure-Secrets
+
+    Write-Warn "Fresh deployment permanently deletes the PostgreSQL PVC and all data stored in it."
+    Write-Info "The Google Drive token PVC and Kubernetes Secret will be preserved."
+    $confirmation = Read-Host "Type DELETE to continue with a fresh PostgreSQL database"
+    if ($confirmation -cne "DELETE") {
+        Write-Info "Fresh deployment cancelled. No workloads or persistent volumes were deleted."
+        return
+    }
+
+    # Build before deleting anything, so Maven or Docker build failures preserve the current database.
+    Build-LanguageMateImage
+
+    $kubectl = Get-CommandPath "kubectl"
+    Stop-PortForward
+
+    Write-Info "Deleting the LanguageMate Deployment so it releases the database connection..."
+    Invoke-Checked $kubectl @(
+        "delete", "deployment/$script:AppDeployment",
+        "--namespace", $script:Namespace,
+        "--ignore-not-found=true",
+        "--wait=true",
+        "--timeout=120s"
+    )
+
+    Write-Info "Deleting the PostgreSQL StatefulSet..."
+    Invoke-Checked $kubectl @(
+        "delete", "statefulset/$script:PostgresStatefulSet",
+        "--namespace", $script:Namespace,
+        "--ignore-not-found=true",
+        "--wait=true",
+        "--timeout=120s"
+    )
+
+    Write-Info "Deleting the PostgreSQL data claim: postgres-data-postgres-0"
+    Invoke-Checked $kubectl @(
+        "delete", "pvc/postgres-data-postgres-0",
+        "--namespace", $script:Namespace,
+        "--ignore-not-found=true",
+        "--wait=true",
+        "--timeout=120s"
+    )
+
+    # Reapply all manifests. The separate Google Drive token PVC is not deleted.
+    Complete-LanguageMateDeployment
 }
 function Start-LanguageMate {
     Assert-ClusterAvailable
