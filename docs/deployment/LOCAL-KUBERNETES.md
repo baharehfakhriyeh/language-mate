@@ -111,7 +111,7 @@ The Secret contains `POSTGRES_USER`, `POSTGRES_PASSWORD`, `GEMINI_API_KEY`, `GRO
 Build the image from the project root. Docker Desktop Kubernetes uses the local image with `IfNotPresent`:
 
 ```powershell
-docker build -t languagemate:phase16.1 .
+docker build -t languagemate:1.0.0 .
 ```
 
 Render the Kustomize resources, then apply them:
@@ -205,7 +205,7 @@ Then verify MCP connectivity again. The Deployment uses a recreate strategy so t
 After rebuilding the local image, restart the Deployment to use the new image with the same tag:
 
 ```powershell
-docker build -t languagemate:phase16.1 .
+docker build -t languagemate:1.0.0 .
 kubectl rollout restart deployment/languagemate --namespace languagemate
 kubectl rollout status deployment/languagemate --namespace languagemate --timeout=6m
 ```

@@ -13,7 +13,7 @@
 
     <groupId>com.fkhr</groupId>
     <artifactId>language-mate</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
+    <version>1.0.0</version>
     <name>language-mate</name>
     <description>Local-first AI-powered language-learning assistant</description>
 

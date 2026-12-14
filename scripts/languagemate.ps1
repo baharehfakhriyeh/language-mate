@@ -13,10 +13,22 @@ try {
         "status" { Show-Status }
         "logs" {
             $kubectl = Get-CommandPath "kubectl"
-            $arguments = @("logs", "deployment/languagemate", "--namespace", $script:Namespace, "--all-containers=true", "--tail=200")
-            if ($Follow) { $arguments += "-f" }
-            Invoke-Checked $kubectl $arguments
+
+            $tailCommand = "tail -n 100 /home/languagemate/.languagemate/logs/language-mate.log"
+            if ($Follow) {
+                $tailCommand += " -f"
+            }
+
+            Invoke-Checked $kubectl @(
+                "exec",
+                "deployment/languagemate",
+                "--namespace", $script:Namespace,
+                "--container=languagemate",
+                "--",
+                "sh", "-c", $tailCommand
+            )
         }
+
     }
 } catch {
     Write-Error $_

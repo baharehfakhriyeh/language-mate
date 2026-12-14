@@ -4,7 +4,7 @@ $script:ProjectRoot = Split-Path -Parent $PSScriptRoot
 $script:Namespace = "languagemate"
 $script:AppDeployment = "languagemate"
 $script:PostgresStatefulSet = "postgres"
-$script:ImageTag = "languagemate:phase16.1"
+$script:ImageTag = "languagemate:1.0.0"
 $script:RuntimeDirectory = Join-Path $script:ProjectRoot ".languagemate"
 $script:PortForwardPidFile = Join-Path $script:RuntimeDirectory "port-forward.pid"
 $script:PortForwardLogFile = Join-Path $script:RuntimeDirectory "port-forward.log"
@@ -45,16 +45,68 @@ function Ensure-Namespace {
 }
 function Ensure-Secrets {
     $kubectl = Get-CommandPath "kubectl"
+
     $secretDirectory = Join-Path $script:ProjectRoot "deploy/kubernetes/secrets"
     $environmentFile = Join-Path $secretDirectory "application.env"
     $clientSecretFile = Join-Path $secretDirectory "google-drive-client-secret.json"
-    if (-not (Test-Path $environmentFile -PathType Leaf)) { throw "Missing $environmentFile. Copy application.env.example to application.env and add your credentials." }
-    if (-not (Test-Path $clientSecretFile -PathType Leaf)) { throw "Missing $clientSecretFile. Copy your Google Drive OAuth client-secret JSON into deploy/kubernetes/secrets/." }
+
+    if (-not (Test-Path $environmentFile -PathType Leaf)) {
+        throw "Missing $environmentFile. Copy application.env.example to application.env and add your credentials."
+    }
+
+    if (-not (Test-Path $clientSecretFile -PathType Leaf)) {
+        throw "Missing $clientSecretFile. Copy your Google Drive OAuth client-secret JSON into deploy/kubernetes/secrets/."
+    }
+
     Write-Info "Applying Kubernetes Secret (credential values are not displayed)."
-    $secretYaml = & $kubectl create secret generic languagemate-secrets --namespace $script:Namespace "--from-env-file=$environmentFile" "--from-file=google-drive-client-secret.json=$clientSecretFile" --dry-run=client -o yaml
-    if ($LASTEXITCODE -ne 0) { throw "Failed to generate the Kubernetes Secret manifest." }
+
+    # Create or update the Secret from application.env.
+    $secretYaml = & $kubectl create secret generic languagemate-secrets `
+        --namespace $script:Namespace `
+        "--from-env-file=$environmentFile" `
+        --dry-run=client -o yaml
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to generate the Kubernetes Secret manifest from application.env."
+    }
+
     $secretYaml | & $kubectl apply -f -
-    if ($LASTEXITCODE -ne 0) { throw "Failed to apply Kubernetes Secret." }
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to apply the Kubernetes Secret environment variables."
+    }
+
+    # Add the Google Drive client-secret JSON to the same Secret.
+    $fileBytes = [System.IO.File]::ReadAllBytes($clientSecretFile)
+    $encodedFile = [Convert]::ToBase64String($fileBytes)
+
+    $patch = @{
+        data = @{
+            "google-drive-client-secret.json" = $encodedFile
+        }
+    } | ConvertTo-Json -Depth 5 -Compress
+
+    $patchFile = Join-Path $env:TEMP "languagemate-secret-patch.json"
+
+    try {
+        [System.IO.File]::WriteAllText(
+            $patchFile,
+            $patch,
+            [System.Text.UTF8Encoding]::new($false)
+        )
+
+        & $kubectl patch secret languagemate-secrets `
+            --namespace $script:Namespace `
+            --type=merge `
+            --patch-file $patchFile
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to add the Google Drive client-secret JSON to the Kubernetes Secret."
+        }
+    }
+    finally {
+        Remove-Item $patchFile -Force -ErrorAction SilentlyContinue
+    }
 }
 function Wait-ForPostgres {
     $kubectl = Get-CommandPath "kubectl"

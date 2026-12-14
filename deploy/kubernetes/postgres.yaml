@@ -38,6 +38,14 @@ spec:
             - name: postgres
               containerPort: 5432
           env:
+            - name: TZ
+              value: Asia/Yerevan
+            - name: PGTZ
+              value: Asia/Yerevan
+            - name: LANG
+              value: en_US.UTF-8
+            - name: LC_ALL
+              value: en_US.UTF-8
             - name: POSTGRES_DB
               valueFrom:
                 configMapKeyRef:

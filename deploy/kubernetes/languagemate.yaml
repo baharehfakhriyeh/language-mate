@@ -71,7 +71,7 @@ spec:
                   key: POSTGRES_USER
       containers:
         - name: languagemate
-          image: languagemate:phase16.1
+          image: languagemate:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: mcp-http
@@ -80,6 +80,12 @@ spec:
             - configMapRef:
                 name: languagemate-config
           env:
+            - name: TZ
+              value: Asia/Yerevan
+            - name: LANG
+              value: en_US.UTF-8
+            - name: LC_ALL
+              value: en_US.UTF-8
             - name: SPRING_DATASOURCE_USERNAME
               valueFrom:
                 secretKeyRef:
