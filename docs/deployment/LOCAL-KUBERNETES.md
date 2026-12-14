@@ -2,6 +2,34 @@
 
 This guide deploys the single-replica LanguageMate application and PostgreSQL with pgvector to Docker Desktop Kubernetes. PostgreSQL remains internal to the cluster. The MCP endpoint is exposed to the host only with loopback-bound port forwarding.
 
+## PowerShell deployment manager
+
+The repository includes a PowerShell command script for the common local lifecycle operations. Run these commands from the project root:
+
+```powershell
+# First deployment or deployment after changing application code
+.\scripts\languagemate.ps1 deploy
+
+# Start existing workloads and the localhost MCP endpoint without rebuilding
+.\scripts\languagemate.ps1 start
+
+# Inspect workloads, persistent claims, and local health
+.\scripts\languagemate.ps1 status
+
+# Show the latest application logs, or follow them
+.\scripts\languagemate.ps1 logs
+.\scripts\languagemate.ps1 logs -Follow
+
+# Stop the app and database while retaining their persistent claims
+.\scripts\languagemate.ps1 stop
+```
+
+Before the first `deploy`, prepare the two ignored local secret files described below. The deploy command runs `mvnw.cmd clean package` (including the Maven test suite), builds the pinned local image, applies the Kubernetes resources, waits for PostgreSQL and LanguageMate, and initializes the Google Drive token PVC only when it is empty. It then starts a hidden, loopback-only port-forward process. Its PID and output logs are stored under the git-ignored `.languagemate/` directory.
+
+The `start` command does not rebuild the image. It starts PostgreSQL first, waits for its rollout, then starts the app and localhost port-forward. The `stop` command stops the managed port-forward, waits for the app Pod to terminate before scaling PostgreSQL down, and does not delete either PVC. If port 9091 is already used by another process, startup reports the conflict instead of terminating that unrelated process.
+
+The script reports Kubernetes readiness and HTTP health separately from MCP protocol verification. After `deploy` or `start`, confirm that your MCP client can connect to `http://127.0.0.1:9091/mcp`, list tools, and make a harmless tool call.
+
 ## Prerequisites
 
 - Docker Desktop with its Kubernetes cluster enabled and selected as the current `kubectl` context.
