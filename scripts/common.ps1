@@ -8,6 +8,7 @@ $script:ImageTag = "languagemate:phase16.1"
 $script:RuntimeDirectory = Join-Path $script:ProjectRoot ".languagemate"
 $script:PortForwardPidFile = Join-Path $script:RuntimeDirectory "port-forward.pid"
 $script:PortForwardLogFile = Join-Path $script:RuntimeDirectory "port-forward.log"
+$script:PortForwardErrorFile = Join-Path $script:RuntimeDirectory "port-forward-error.log"
 
 function Write-Info([string]$Message) { Write-Host "[LanguageMate] $Message" -ForegroundColor Cyan }
 function Write-Warn([string]$Message) { Write-Warning "[LanguageMate] $Message" }
@@ -112,11 +113,11 @@ function Start-PortForward {
     Initialize-RuntimeDirectory
     $health = Test-LocalHealth
     if ($health -and $health.Readiness -eq "UP") { Write-Info "LanguageMate is already reachable at http://127.0.0.1:9091."; return }
+    Stop-PortForward
     $listener = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 9091 -State Listen -ErrorAction SilentlyContinue
     if ($listener) { throw "Port 9091 is already in use. Stop the process using it before starting LanguageMate." }
-    Stop-PortForward
     $kubectl = Get-CommandPath "kubectl"
-    $process = Start-Process -FilePath $kubectl -ArgumentList @("port-forward", "--address", "127.0.0.1", "service/languagemate", "9091:9091", "--namespace", $script:Namespace) -WindowStyle Hidden -PassThru -RedirectStandardOutput $script:PortForwardLogFile -RedirectStandardError $script:PortForwardLogFile
+    $process = Start-Process -FilePath $kubectl -ArgumentList @("port-forward", "--address", "127.0.0.1", "service/languagemate", "9091:9091", "--namespace", $script:Namespace) -WindowStyle Hidden -PassThru -RedirectStandardOutput $script:PortForwardLogFile -RedirectStandardError $script:PortForwardErrorFile
     Set-Content -Path $script:PortForwardPidFile -Value $process.Id -Encoding ASCII
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
         Start-Sleep -Milliseconds 500
@@ -175,6 +176,8 @@ function Stop-LanguageMate {
     Assert-ClusterAvailable
     Write-Info "Gracefully scaling down workloads. PVCs are retained."
     Invoke-Checked $kubectl @("scale", "deployment/$script:AppDeployment", "--replicas=0", "--namespace", $script:Namespace)
+    Invoke-Checked $kubectl @("wait", "--for=delete", "pod", "--selector=app=languagemate", "--namespace", $script:Namespace, "--timeout=90s")
     Invoke-Checked $kubectl @("scale", "statefulset/$script:PostgresStatefulSet", "--replicas=0", "--namespace", $script:Namespace)
+    Invoke-Checked $kubectl @("wait", "--for=delete", "pod", "--selector=app=postgres", "--namespace", $script:Namespace, "--timeout=90s")
     Write-Info "Stopped. PostgreSQL and Google Drive token PVCs were not deleted."
 }
