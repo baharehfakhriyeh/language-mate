@@ -37,7 +37,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       initContainers:
         - name: prepare-google-drive-token-volume
-          image: pgvector/pgvector:0.8.1-pg17
+          image: pgvector/pgvector:0.8.7-pg18
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -52,7 +52,7 @@ spec:
             - name: google-drive-tokens
               mountPath: /tokens
         - name: wait-for-postgres
-          image: pgvector/pgvector:0.8.1-pg17
+          image: pgvector/pgvector:0.8.7-pg18
           imagePullPolicy: IfNotPresent
           command:
             - sh
