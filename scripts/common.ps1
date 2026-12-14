@@ -66,6 +66,13 @@ function Wait-ForApp {
     Write-Info "Waiting for LanguageMate..."
     Invoke-Checked $kubectl @("rollout", "status", "deployment/$script:AppDeployment", "--namespace", $script:Namespace, "--timeout=6m")
 }
+function Wait-ForPodsDeleted([string]$Selector) {
+    $kubectl = Get-CommandPath "kubectl"
+    $pods = Invoke-Checked $kubectl @("get", "pods", "--namespace", $script:Namespace, "--selector=$Selector", "--output=name") -Capture
+    if (-not [string]::IsNullOrWhiteSpace($pods)) {
+        Invoke-Checked $kubectl @("wait", "--for=delete", "pod", "--selector=$Selector", "--namespace", $script:Namespace, "--timeout=90s")
+    }
+}
 function Get-AppPodName {
     $kubectl = Get-CommandPath "kubectl"
     $pod = Invoke-Checked $kubectl @("get", "pods", "--namespace", $script:Namespace, "--selector=app=languagemate", "--output=jsonpath={.items[0].metadata.name}") -Capture
@@ -155,6 +162,7 @@ function Deploy-LanguageMate {
     Write-Info "Applying Kubernetes resources..."
     Invoke-Checked $kubectl @("apply", "-k", (Join-Path $script:ProjectRoot "deploy/kubernetes"))
     Wait-ForPostgres
+    Invoke-Checked $kubectl @("rollout", "restart", "deployment/$script:AppDeployment", "--namespace", $script:Namespace)
     Wait-ForApp
     Initialize-DriveTokenVolume
     Start-PortForward
@@ -176,8 +184,8 @@ function Stop-LanguageMate {
     Assert-ClusterAvailable
     Write-Info "Gracefully scaling down workloads. PVCs are retained."
     Invoke-Checked $kubectl @("scale", "deployment/$script:AppDeployment", "--replicas=0", "--namespace", $script:Namespace)
-    Invoke-Checked $kubectl @("wait", "--for=delete", "pod", "--selector=app=languagemate", "--namespace", $script:Namespace, "--timeout=90s")
+    Wait-ForPodsDeleted "app=languagemate"
     Invoke-Checked $kubectl @("scale", "statefulset/$script:PostgresStatefulSet", "--replicas=0", "--namespace", $script:Namespace)
-    Invoke-Checked $kubectl @("wait", "--for=delete", "pod", "--selector=app=postgres", "--namespace", $script:Namespace, "--timeout=90s")
+    Wait-ForPodsDeleted "app=postgres"
     Write-Info "Stopped. PostgreSQL and Google Drive token PVCs were not deleted."
 }
