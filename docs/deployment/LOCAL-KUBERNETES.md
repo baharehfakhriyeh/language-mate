@@ -7,8 +7,11 @@ This guide deploys the single-replica LanguageMate application and PostgreSQL wi
 The repository includes a PowerShell command script for the common local lifecycle operations. Run these commands from the project root:
 
 ```powershell
-# First deployment or deployment after changing application code
+# First deployment or deployment after changing application code (preserves existing data)
 .\scripts\languagemate.ps1 deploy
+
+# Destructive: create a fresh PostgreSQL database (preserves Google Drive tokens)
+.\scripts\languagemate.ps1 fresh-deploy
 
 # Start existing workloads and the localhost MCP endpoint without rebuilding
 .\scripts\languagemate.ps1 start
@@ -26,7 +29,9 @@ The repository includes a PowerShell command script for the common local lifecyc
 
 Before the first `deploy`, prepare the two ignored local secret files described below. The deploy command runs `mvnw.cmd clean package` (including the Maven test suite), builds the pinned local image, applies the Kubernetes resources, waits for PostgreSQL and LanguageMate, and initializes the Google Drive token PVC only when it is empty. It then starts a hidden, loopback-only port-forward process. Its PID and output logs are stored under the git-ignored `.languagemate/` directory.
 
-The `fresh-deploy` command asks for the exact confirmation `DELETE`, builds and tests the application image before deleting anything, deletes the app Deployment and PostgreSQL StatefulSet, deletes only the PostgreSQL data claim (`postgres-data-postgres-0`), then reapplies the manifests and waits for the new database and app. It preserves the Google Drive token PVC and Kubernetes Secret. It is destructive and must not be used for ordinary application updates. If the build fails, the existing database has not yet been deleted.\n\nThe `start` command does not rebuild the image. It starts PostgreSQL first, waits for its rollout, then starts the app and localhost port-forward. The `stop` command stops the managed port-forward, waits for the app Pod to terminate before scaling PostgreSQL down, and does not delete either PVC. If port 9091 is already used by another process, startup reports the conflict instead of terminating that unrelated process.
+The `fresh-deploy` command asks for the exact confirmation `DELETE`, builds and tests the application image before deleting anything, deletes the app Deployment and PostgreSQL StatefulSet, deletes only the PostgreSQL data claim (`postgres-data-postgres-0`), then reapplies the manifests and waits for the new database and app. It preserves the Google Drive token PVC and Kubernetes Secret. It is destructive and must not be used for ordinary application updates. If the build fails, the existing database has not yet been deleted.
+
+The `start` command does not rebuild the image. It starts PostgreSQL first, waits for its rollout, then starts the app and localhost port-forward. The `stop` command stops the managed port-forward, waits for the app Pod to terminate before scaling PostgreSQL down, and does not delete either PVC. If port 9091 is already used by another process, startup reports the conflict instead of terminating that unrelated process.
 
 The script reports Kubernetes readiness and HTTP health separately from MCP protocol verification. After `deploy` or `start`, confirm that your MCP client can connect to `http://127.0.0.1:9091/mcp`, list tools, and make a harmless tool call.
 
