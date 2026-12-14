@@ -32,16 +32,19 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: postgres
-          image: pgvector/pgvector:0.8.1-pg17
+          image: pgvector/pgvector:0.8.7-pg18
           imagePullPolicy: IfNotPresent
           ports:
             - name: postgres
               containerPort: 5432
+          args:
+            - "-c"
+            - "timezone=Asia/Yerevan"
           env:
             - name: TZ
               value: Asia/Yerevan
-            - name: PGTZ
-              value: Asia/Yerevan
+            - name: PGDATA
+              value: /var/lib/postgresql/18/docker
             - name: LANG
               value: en_US.UTF-8
             - name: LC_ALL
@@ -103,7 +106,7 @@ spec:
             failureThreshold: 3
           volumeMounts:
             - name: postgres-data
-              mountPath: /var/lib/postgresql/data
+              mountPath: /var/lib/postgresql
   volumeClaimTemplates:
     - metadata:
         name: postgres-data
