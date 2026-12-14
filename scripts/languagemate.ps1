@@ -1,6 +1,6 @@
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("deploy", "start", "stop", "status", "logs")]
+    [ValidateSet("deploy", "fresh-deploy", "start", "stop", "status", "logs")]
     [string]$Command = "status",
     [switch]$Follow
 )
@@ -8,6 +8,7 @@ param(
 try {
     switch ($Command) {
         "deploy" { Deploy-LanguageMate }
+        "fresh-deploy" { Fresh-Deploy-LanguageMate }
         "start" { Start-LanguageMate }
         "stop" { Stop-LanguageMate }
         "status" { Show-Status }
